@@ -1,0 +1,245 @@
+# SDK architecture
+
+This is the forward-looking design for the npm package itself — how the SDK
+is put together, what it asks a developer for, and how data moves through
+it. For the reverse-engineered protocol details this design is built on
+(request/response shapes, the SAPISIDHASH formula, continuation token
+encoding, etc.), see `analysis/docs/reverse-engineering-notes.md` — that
+doc is the source of truth for "what YouTube actually does"; this one is
+the source of truth for "how the SDK is built on top of that."
+
+## Scope and runtime target
+
+Targets the capabilities listed in `CLAUDE.md`: `summarize()`, `ask()`,
+`getSuggestions()`, `followUp()` for v1. `getTranscript()` is deferred to
+a later phase — see Roadmap.
+
+**Node.js only, not browser-safe.** The whole auth scheme is built on a
+real Google account's session cookies. Shipping that into a browser bundle
+would mean exposing a user's live YouTube session to whatever page embeds
+it, and a third-party page can't attach someone else's cookies to a
+cross-origin fetch anyway. `engines.node` is set accordingly, and the
+README says this plainly up front.
+
+## What the developer provides
+
+Just one thing: **the YouTube session's cookie header**, as a raw string
+copied from an authenticated browser (`SID`, `HSID`, `SSID`, `SAPISID`,
+`__Secure-1PSID`/`3PSID`, `__Secure-1PAPISID`/`3PAPISID`, `LOGIN_INFO`,
+etc. — the full set, not just the `SAPISID`-family ones used in hashing).
+
+```ts
+const client = new YouTubeAI({ cookieHeader: "SID=...; SAPISID=...; ..." });
+```
+
+Nothing else is required up front:
+
+- **`USER_SESSION_ID`** (the account-identity value the auth hash needs)
+  is *not* a developer input. The client derives and caches it internally
+  on first use, via one plain `GET` to a watch page — no SAPISIDHASH, no
+  API call needed for that step, since it's inline in the page's `ytcfg`
+  data. Confirmed live: matches the real value exactly.
+- **The per-conversation session token** (continuation field 4) is also
+  not a developer input — the SDK mints its own random one per
+  `ChatSession`. Confirmed live that the server doesn't validate where it
+  came from, only that the same value is reused consistently across a
+  conversation's turns. (Easy to confuse with `USER_SESSION_ID` since both
+  get called "session" in the protocol — they're unrelated: one is
+  account-level and real, the other is conversation-level and
+  self-chosen.)
+- **`context.client`** (the request's device/browser/page-load metadata
+  blob) is a static hardcoded template inside the SDK, not fetched or
+  captured per session. Confirmed live that the server doesn't validate it
+  for this endpoint — even a 7-field version with the device/screen/ad
+  boilerplate entirely stripped out still returns fully video-grounded
+  answers.
+- A **video identifier**, per conversation — see below for the accepted
+  forms.
+
+## Public API surface
+
+```ts
+const client = new YouTubeAI({ cookieHeader });
+
+const session = client.session(videoIdOrUrl);
+
+await session.summarize();          // canned "Summarise the video" cold-start
+await session.ask("question");      // cold-start if first turn, follow-up otherwise
+await session.followUp("question"); // same mechanism as ask(), requires an existing turn
+session.getSuggestions();           // reads chips off the last response, no network call
+```
+
+`getTranscript()` is deliberately **not** part of the v1 surface — see
+Roadmap below.
+
+`ask()` and `followUp()` are the same underlying mechanism: the session
+already knows from its own state whether this is the first turn (needs the
+full cold-start continuation shape, question text embedded in the token)
+or a later one (minimal continuation + `previousClientMessageId`
+chaining). Both names are exposed for call-site clarity; there's no second
+code path behind them. `summarize()` is just `ask("Summarise the video")`
+on a fresh session.
+
+### Video identifier resolution
+
+`session()` accepts either a bare video ID or a full URL:
+
+```ts
+client.session("wTg5tqkScxU")
+client.session("https://www.youtube.com/watch?v=wTg5tqkScxU&t=42s")
+client.session("https://youtu.be/wTg5tqkScxU")
+```
+
+A `resolveVideoId()` utility (pure parsing, no network/protocol concerns)
+handles:
+
+- `youtube.com/watch?v=ID` and `m.youtube.com/watch?v=ID`, including extra
+  query params (`&t=`, `&list=`, etc.)
+- `youtu.be/ID`
+- `youtube.com/embed/ID`, `youtube-nocookie.com/embed/ID`
+- `youtube.com/shorts/ID`
+- `youtube.com/live/ID`
+- A bare 11-character ID passed directly, validated against the expected
+  shape
+
+Anything that doesn't match throws `InvalidVideoIdentifierError` rather
+than silently sending a malformed request.
+
+## Layers and data flow
+
+```
+Developer
+  │  new YouTubeAI({ cookieHeader })
+  ▼
+┌──────────────────┐
+│  YouTubeAI        │  holds the cookie header; lazily fetches + caches
+│  (client)         │  USER_SESSION_ID via one plain page GET on first use
+└────────┬──────────┘
+         │  client.session(videoIdOrUrl)
+         │    → resolveVideoId()
+         ▼
+┌──────────────────┐
+│  ChatSession      │  per-video conversational state:
+│                   │  sessionToken (self-chosen, stable for the session),
+│                   │  lastClientMessageId (for chaining), lastChips
+└────────┬──────────┘
+         │  .summarize() / .ask(q) / .followUp(q)
+         ▼
+┌──────────────────┐
+│  RequestBuilder   │  picks cold-start vs follow-up continuation shape
+│                   │  based on session state; builds the continuation
+│                   │  token (protobuf-ish encoder) + formData + the
+│                   │  static minimal context.client template
+└────────┬──────────┘
+         │
+         ▼
+┌──────────────────┐
+│  AuthSigner       │  SAPISIDHASH — recomputed fresh on every call from
+│                   │  cookieHeader + cached USER_SESSION_ID + current ts
+└────────┬──────────┘
+         │
+         ▼
+┌──────────────────┐
+│  HttpTransport    │  gzip the request body, attach headers, POST to
+│                   │  /youtubei/v1/get_panel, gzip-decompress the response
+└────────┬──────────┘
+         │
+         ▼
+┌──────────────────┐
+│  ResponseParser   │  extracts answer text + inline citations, chips,
+│                   │  web-grounded RAG sources; classifies "soft
+│                   │  failures" (generic error text, loggedOut:true)
+│                   │  into typed errors instead of returning them as
+│                   │  a successful-looking answer
+└────────┬──────────┘
+         │  updates session.lastClientMessageId / session.lastChips
+         ▼
+Developer gets a typed result: { text, citations, chips, sources }
+```
+
+## Error model
+
+The server frequently returns HTTP 200 with a degraded/generic answer
+instead of a real HTTP error — both for bad/expired auth and for a
+logged-out cookie set. `ResponseParser` must actively classify these
+rather than hand back a "successful" generic string:
+
+- **`AuthenticationError`** — cookies rejected outright, or structurally
+  invalid.
+- **`SessionExpiredError`** — cookies parse fine but the account shows as
+  logged out (`mainAppWebResponseContext.loggedOut: true`, `logged_in:
+  "0"`). Session cookies are not a "set once, forever" credential (see
+  Known limitations) — this is the error a consuming app should catch to
+  prompt for a fresh cookie header, rather than treating it as a generic
+  failure.
+- **`InvalidVideoIdentifierError`** — `session()` couldn't parse the given
+  string as a video ID or a recognized URL shape.
+- **`AskAIUnavailableError`** — a genuine generic-answer response from the
+  server unrelated to auth (e.g. Ask AI not enabled for that video) —
+  distinguished from `SessionExpiredError` by checking `loggedOut` first.
+
+## Roadmap — explicitly out of scope for v1
+
+- **A companion login CLI** (real visible browser, developer logs in
+  through Google's normal UI, we read the resulting cookies afterward —
+  see the discussion on why this is the right shape, as opposed to
+  automating credential entry, which we won't build) is a planned
+  fast-follow, not part of v1. v1 takes the cookie header as a plain
+  string input (manually copied from DevTools, per the capture workflow
+  used throughout the reverse-engineering phase); the login CLI would
+  slot in later as a convenience on top of the same `cookieHeader` input,
+  without changing the core API.
+- **`getTranscript()`** is deferred entirely to a later phase — not in the
+  v1 public API at all (see above). Whether it's eventually built on the
+  official OAuth2-backed YouTube Data API v3 `captions.download` endpoint
+  or a reverse-engineered internal one is an open decision to make when
+  that phase actually starts, not now.
+
+## Known limitations (carried over from the reverse-engineering notes)
+
+- **Cookies go stale quickly — likely minutes, not hours.** Most likely
+  because short-lived rotating tokens (`__Secure-1PSIDTS`/`3PSIDTS`) need
+  a live browser's background refresh that a static cookie string can't
+  provide. Narrowed during SDK smoke-testing to somewhere between ~12 and
+  ~33 minutes — roughly the same ballpark as the `authorization` header's
+  own ~17-minute window, not meaningfully longer. v1 has no
+  token-refresh flow — a consuming app re-supplies the cookie header
+  periodically, surfaced via `SessionExpiredError`.
+- **Continuation fields 5/8** (used only in the cold-start shape) are
+  populated with best-guess values (a timestamp-based nonce and a random
+  token) that empirically work but aren't understood to be structurally
+  checked vs. just accepted as present. Not a functional risk so far, just
+  an open question about *why* they work.
+- **Unauthenticated/logged-out behavior is untested** — out of scope,
+  since the SDK's whole premise requires a real logged-in session.
+
+## Packaging
+
+- **TypeScript** source (not JS + hand-authored `.d.ts`) — types fall out
+  of the implementation.
+- **tsup** for the build — ESM + CJS + `.d.ts` from one source tree.
+- **vitest** for tests.
+- Package layout:
+
+```
+youtube-ai-kit/
+├── src/
+│   ├── index.ts              # public exports: YouTubeAI, error classes, types
+│   ├── client.ts             # YouTubeAI — holds credentials, bootstraps USER_SESSION_ID
+│   ├── session.ts            # ChatSession — per-video conversation state
+│   ├── auth/
+│   │   └── sapisidhash.ts    # signs a fresh authorization header per request
+│   ├── protocol/
+│   │   ├── videoId.ts        # resolveVideoId() — URL/bare-ID parsing
+│   │   ├── continuation.ts   # protobuf-ish token encoder (minimal + cold-start shapes)
+│   │   ├── requestBuilder.ts # body assembly + the static minimal context.client template
+│   │   └── responseParser.ts # answer/citations/chips/sources + error classification
+│   ├── transport/
+│   │   └── http.ts           # gzip request, headers, POST, gzip-decompress response
+│   └── errors.ts             # AuthenticationError, SessionExpiredError, etc.
+├── test/
+├── package.json              # "exports" map (ESM+CJS), "types", "files": ["dist", ...]
+├── tsconfig.json
+├── README.md
+└── LICENSE
+```

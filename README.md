@@ -1,0 +1,108 @@
+# youtube-ai-kit
+
+An unofficial, reverse-engineered SDK for YouTube's "Ask AI" (YouChat)
+video-interaction feature — summaries, Q&A, follow-up conversations, and
+suggested questions, driven directly against YouTube's own internal API.
+
+> **Unofficial.** This talks to an internal endpoint YouTube's website
+> uses for itself, not a published/public API. It can change or break
+> without notice. See [docs/architecture.md](docs/architecture.md) and
+> [analysis/docs/reverse-engineering-notes.md](analysis/docs/reverse-engineering-notes.md)
+> for how it was reverse-engineered and what's known/unknown about it.
+
+**Node.js only — not browser-safe.** Auth is built on a real YouTube
+account's session cookies; shipping that into a browser bundle would
+expose a user's live session to whatever page embeds it.
+
+## Install
+
+```sh
+npm install youtube-ai-kit
+```
+
+## The one input it needs: your session cookies
+
+Everything else (the account-identity value the auth scheme needs, the
+per-conversation session id, the request's client-metadata boilerplate)
+is derived or generated internally. You just need the `Cookie` header
+from an authenticated YouTube session:
+
+1. Open [youtube.com](https://www.youtube.com) in a browser, logged in.
+2. Open DevTools → **Network** tab → check **Disable cache** → hard
+   reload the page (important: a cache-served request won't have a real
+   `Cookie` header to copy).
+3. Ask the video an AI question (or open any request to `youtube.com`).
+4. Click the request → **Headers** tab → **Request Headers** → find
+   `cookie:` → copy its full value (click "view source"/the raw toggle
+   if it's shown as a parsed table).
+
+That cookie string is equivalent to your account's login — treat it like
+a password: don't commit it, don't log it, don't send it anywhere you
+don't trust.
+
+**Heads up:** these cookies go stale within hours, not indefinitely
+(short-lived tokens that a live browser normally refreshes in the
+background). Catch `SessionExpiredError` and prompt for a fresh cookie
+header when it's thrown.
+
+## Usage
+
+```ts
+import { YouTubeAI } from "youtube-ai-kit";
+
+const client = new YouTubeAI({ cookieHeader: process.env.YOUTUBE_COOKIE_HEADER! });
+
+// Accepts a bare video id or a full URL.
+const session = client.session("https://www.youtube.com/watch?v=VIDEO_ID");
+
+const summary = await session.summarize();
+console.log(summary.text);
+
+const answer = await session.ask("What's the main argument here?");
+console.log(answer.text);
+
+const more = await session.followUp("Can you say more about that?");
+console.log(more.text);
+
+console.log(session.getSuggestions()); // no network call — reads the last response
+```
+
+### Result shape
+
+```ts
+interface AskResult {
+  text: string;            // the answer, light markdown
+  clientMessageId: string;
+  citations: Citation[];   // inline timestamp links into the video
+  suggestions: Suggestion[]; // follow-up questions the model suggests
+  sources: Source[];       // web-grounded citations, when the answer isn't purely video-based
+}
+```
+
+### Errors
+
+| Error | Meaning |
+|---|---|
+| `InvalidVideoIdentifierError` | `session()` couldn't parse the given string as a video id or URL. |
+| `AuthenticationError` | The cookie header is missing a required cookie, or was rejected outright. |
+| `SessionExpiredError` | Cookies parse fine, but the account shows as logged out server-side — supply a fresh cookie header. |
+| `AskAIUnavailableError` | A genuine generic/degraded response unrelated to auth (e.g. Ask AI isn't enabled for this video). |
+| `NoActiveTurnError` | `followUp()` was called before any turn exists in the session. |
+| `HttpError` | A non-200 response or unparseable response body. |
+
+## What's not here yet
+
+- `getTranscript()` — deferred to a later phase; see
+  [docs/architecture.md](docs/architecture.md#roadmap--explicitly-out-of-scope-for-v1).
+- A companion login CLI (real browser window, you log in normally, it
+  captures the resulting cookies) — planned, not built yet. For now,
+  cookies are supplied manually as shown above.
+
+## Development
+
+```sh
+npm install
+npm run typecheck
+npm test
+npm run build
+```

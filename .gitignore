@@ -1,0 +1,9 @@
+# Captured network traffic containing live YouTube session cookies and
+# real SAPISIDHASH authorization headers — equivalent to account
+# credentials. Never commit these.
+analysis/
+CLAUDE.md
+# npm package build output
+node_modules/
+dist/
+*.tsbuildinfo

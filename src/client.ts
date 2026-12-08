@@ -1,0 +1,86 @@
+import { buildAuthorizationHeader } from "./auth/sapisidhash.js";
+import { SessionExpiredError } from "./errors.js";
+import { DEFAULT_CLIENT_VERSION, DEFAULT_USER_AGENT } from "./protocol/clientContext.js";
+import { parseCookieHeader } from "./protocol/cookies.js";
+import { resolveVideoId } from "./protocol/videoId.js";
+import { ChatSession } from "./session.js";
+import { GET_PANEL_URL, getText, postGzipJson } from "./transport/http.js";
+
+export interface YouTubeAIOptions {
+  /** The full `Cookie` header string from an authenticated YouTube
+   * session. The only required input — everything else is derived
+   * automatically. Expires after a while; see SessionExpiredError. */
+  cookieHeader: string;
+}
+
+/** Holds a YouTube session's credentials and opens per-video chat
+ * sessions. One instance is enough for any number of videos/sessions. */
+export class YouTubeAI {
+  /** @internal */
+  readonly cookies: ReadonlyMap<string, string>;
+  private readonly cookieHeader: string;
+  private userSessionIdPromise: Promise<string> | null = null;
+
+  constructor(options: YouTubeAIOptions) {
+    this.cookieHeader = options.cookieHeader;
+    this.cookies = parseCookieHeader(options.cookieHeader);
+  }
+
+  /** Opens a conversation for a video. Accepts a bare video id or a full
+   * YouTube URL (watch/youtu.be/embed/shorts/live). */
+  session(videoIdOrUrl: string): ChatSession {
+    const videoId = resolveVideoId(videoIdOrUrl);
+    return new ChatSession(this, videoId);
+  }
+
+  /** @internal Derives and caches USER_SESSION_ID via a plain page GET,
+   * cached for the lifetime of this client. */
+  private async getUserSessionId(videoId: string): Promise<string> {
+    if (!this.userSessionIdPromise) {
+      this.userSessionIdPromise = this.fetchUserSessionId(videoId).catch((error: unknown) => {
+        this.userSessionIdPromise = null; // allow a retry on the next call
+        throw error;
+      });
+    }
+    return this.userSessionIdPromise;
+  }
+
+  private async fetchUserSessionId(videoId: string): Promise<string> {
+    const html = await getText(`https://www.youtube.com/watch?v=${videoId}`, {
+      Cookie: this.cookieHeader,
+      "User-Agent": DEFAULT_USER_AGENT,
+    });
+    const match = html.match(/"USER_SESSION_ID":"([^"]+)"/);
+    if (!match) {
+      throw new SessionExpiredError(
+        "Could not find USER_SESSION_ID on the page — the cookie header is likely expired or invalid.",
+      );
+    }
+    return match[1]!;
+  }
+
+  private async signedHeaders(videoId: string): Promise<Record<string, string>> {
+    const userSessionId = await this.getUserSessionId(videoId);
+    return {
+      "content-type": "application/json",
+      "content-encoding": "gzip",
+      accept: "*/*",
+      origin: "https://www.youtube.com",
+      "x-origin": "https://www.youtube.com",
+      "x-youtube-client-name": "1",
+      "x-youtube-client-version": DEFAULT_CLIENT_VERSION,
+      "x-goog-authuser": "0",
+      "x-youtube-bootstrap-logged-in": "true",
+      referer: `https://www.youtube.com/watch?v=${videoId}`,
+      "user-agent": DEFAULT_USER_AGENT,
+      cookie: this.cookieHeader,
+      authorization: buildAuthorizationHeader(this.cookies, userSessionId),
+    };
+  }
+
+  /** @internal */
+  async callGetPanel(videoId: string, body: Record<string, unknown>): Promise<unknown> {
+    const headers = await this.signedHeaders(videoId);
+    return postGzipJson(GET_PANEL_URL, headers, body);
+  }
+}
