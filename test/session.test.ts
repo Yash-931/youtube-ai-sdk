@@ -67,6 +67,27 @@ describe("ChatSession", () => {
     await expect(session.followUp("question")).rejects.toThrow(NoActiveTurnError);
   });
 
+  it("ask()/followUp() reject an empty or whitespace-only question before any network call", async () => {
+    const callGetPanel = vi.fn();
+    const session = new ChatSession(fakeClientWith(callGetPanel), VIDEO_ID);
+
+    await expect(session.ask("   ")).rejects.toThrow(TypeError);
+    await expect(session.followUp("")).rejects.toThrow(TypeError);
+    expect(callGetPanel).not.toHaveBeenCalled();
+  });
+
+  it("passes an AbortSignal through to the underlying client call", async () => {
+    const callGetPanel = vi.fn().mockImplementationOnce(async (_videoId: string, body: any) =>
+      fakeAnswerResponse(body.formData.inputComposerFormData.clientMessageId, "answer"),
+    );
+    const session = new ChatSession(fakeClientWith(callGetPanel), VIDEO_ID);
+    const controller = new AbortController();
+
+    await session.ask("question", { signal: controller.signal });
+
+    expect(callGetPanel.mock.calls[0]![2]).toBe(controller.signal);
+  });
+
   it("getSuggestions() reads cached chips without an extra network call", async () => {
     const response = fakeAnswerResponse("youchat-1", "answer", [
       {

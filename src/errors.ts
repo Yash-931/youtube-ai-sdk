@@ -1,6 +1,6 @@
 export class YouTubeAIError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = new.target.name;
     Object.setPrototypeOf(this, new.target.prototype);
   }
@@ -32,21 +32,33 @@ export class SessionExpiredError extends YouTubeAIError {
 
 /** YouTube returned its generic degraded-answer text instead of a real
  * response, for a reason unrelated to authentication (e.g. Ask AI not
- * enabled for this video). */
+ * enabled for this video). `cause` carries the raw response, if any,
+ * for debugging. */
 export class AskAIUnavailableError extends YouTubeAIError {
-  constructor(message = "YouTube's Ask AI returned a generic/degraded response for this request.") {
-    super(message);
+  constructor(
+    message = "YouTube's Ask AI returned a generic/degraded response for this request.",
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
   }
 }
 
 /** A non-200 HTTP response, or a response body that wasn't parseable
- * JSON at all. */
+ * JSON at all. `cause` carries the raw response body for debugging. */
 export class HttpError extends YouTubeAIError {
   readonly status: number;
 
-  constructor(status: number, message: string) {
-    super(message);
+  constructor(status: number, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.status = status;
+  }
+}
+
+/** A request did not complete within its configured timeout. Retried
+ * like any other transient failure, up to the configured retry limit. */
+export class TimeoutError extends YouTubeAIError {
+  constructor(timeoutMs: number) {
+    super(`Request timed out after ${timeoutMs}ms.`);
   }
 }
 

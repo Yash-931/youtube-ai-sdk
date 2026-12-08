@@ -67,6 +67,22 @@ console.log(more.text);
 console.log(session.getSuggestions()); // no network call — reads the last response
 ```
 
+### Timeouts, retries, and cancellation
+
+```ts
+const client = new YouTubeAI({
+  cookieHeader: process.env.YOUTUBE_COOKIE_HEADER!,
+  timeoutMs: 30_000, // per-request timeout (default 30s)
+  maxRetries: 2,     // retries on transient 5xx/timeout/network failures (default 2)
+});
+
+const controller = new AbortController();
+const promise = session.ask("question", { signal: controller.signal });
+controller.abort(); // cancels the in-flight request
+```
+
+Retries never apply to `SessionExpiredError` or other non-transient failures — a retry can't fix an expired cookie or a disabled feature. An aborted call is never retried either.
+
 ### Result shape
 
 ```ts
@@ -88,15 +104,18 @@ interface AskResult {
 | `SessionExpiredError` | Cookies parse fine, but the account shows as logged out server-side — supply a fresh cookie header. |
 | `AskAIUnavailableError` | A genuine generic/degraded response unrelated to auth (e.g. Ask AI isn't enabled for this video). |
 | `NoActiveTurnError` | `followUp()` was called before any turn exists in the session. |
-| `HttpError` | A non-200 response or unparseable response body. |
+| `HttpError` | A non-200 response or unparseable response body. Carries the raw body as `.cause`. |
+| `TimeoutError` | A request didn't complete within `timeoutMs`. |
 
 ## What's not here yet
 
 - `getTranscript()` — deferred to a later phase; see
   [docs/architecture.md](docs/architecture.md#roadmap--explicitly-out-of-scope-for-v1).
-- A companion login CLI (real browser window, you log in normally, it
-  captures the resulting cookies) — planned, not built yet. For now,
-  cookies are supplied manually as shown above.
+- An automated login CLI — tried and found not to work: Google's sign-in
+  blocks automated browsers outright, before credentials are even
+  entered. See [docs/architecture.md](docs/architecture.md#roadmap--explicitly-out-of-scope-for-v1)
+  for what was tried and the one legitimate alternative shape left.
+  Cookies are supplied manually as shown above.
 
 ## Development
 

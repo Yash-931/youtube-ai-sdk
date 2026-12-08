@@ -180,15 +180,31 @@ rather than hand back a "successful" generic string:
 
 ## Roadmap — explicitly out of scope for v1
 
-- **A companion login CLI** (real visible browser, developer logs in
-  through Google's normal UI, we read the resulting cookies afterward —
-  see the discussion on why this is the right shape, as opposed to
-  automating credential entry, which we won't build) is a planned
-  fast-follow, not part of v1. v1 takes the cookie header as a plain
-  string input (manually copied from DevTools, per the capture workflow
-  used throughout the reverse-engineering phase); the login CLI would
-  slot in later as a convenience on top of the same `cookieHeader` input,
-  without changing the core API.
+- **A companion login CLI, in the shape originally planned here (a real
+  but automated browser window, developer logs in, we read the resulting
+  cookies), is a dead end — tried and confirmed blocked.** Launching
+  Chrome via Playwright and navigating to Google's sign-in page gets
+  rejected outright ("This browser or app may not be secure") before any
+  credentials are even entered — Google's login flow detects automation
+  fingerprints (`navigator.webdriver` and similar, set by any
+  CDP-based automation tool) and blocks sign-in at that layer. This is a
+  deliberate anti-automation control, not a bug, and stripping/spoofing
+  those fingerprints to get past it would be evading that control rather
+  than working within it — not something to build.
+
+  The one remaining legitimate shape for this feature is reading cookies
+  directly out of the developer's existing, already-logged-in Chrome
+  profile on disk (the `yt-dlp --cookies-from-browser` approach) — no
+  automated interaction with Google's login page at all, since the
+  cookies already exist from a normal manual session. On macOS this means
+  decrypting Chrome's cookie database using a key read from the
+  Keychain (`security find-generic-password -s "Chrome Safe Storage"`,
+  which prompts the user for OS-level consent), then AES-decrypting the
+  relevant rows — real engineering effort, and not verified against the
+  current Chrome version's exact on-disk format. Deliberately not built
+  for now; v1 stays with manual cookie-paste from DevTools, as documented
+  in the README. Revisit this shape specifically if the login CLI is
+  picked back up later — not the automated-browser-window approach.
 - **`getTranscript()`** is deferred entirely to a later phase — not in the
   v1 public API at all (see above). Whether it's eventually built on the
   official OAuth2-backed YouTube Data API v3 `captions.download` endpoint

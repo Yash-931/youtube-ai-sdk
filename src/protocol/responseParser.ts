@@ -119,5 +119,7 @@ export function parseAskResponse(responseJson: unknown): AskResult {
     }
   }
 
-  throw new AskAIUnavailableError("No answer content found in the response — the response shape may have changed.");
+  throw new AskAIUnavailableError("No answer content found in the response — the response shape may have changed.", {
+    cause: responseJson,
+  });
 }

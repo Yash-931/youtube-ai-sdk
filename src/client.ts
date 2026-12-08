@@ -11,6 +11,10 @@ export interface YouTubeAIOptions {
    * session. The only required input — everything else is derived
    * automatically. Expires after a while; see SessionExpiredError. */
   cookieHeader: string;
+  /** Default per-request timeout in ms. Defaults to 30000. */
+  timeoutMs?: number;
+  /** Default retry attempts for transient (5xx/timeout/network) failures. Defaults to 2. */
+  maxRetries?: number;
 }
 
 /** Holds a YouTube session's credentials and opens per-video chat
@@ -19,11 +23,15 @@ export class YouTubeAI {
   /** @internal */
   readonly cookies: ReadonlyMap<string, string>;
   private readonly cookieHeader: string;
+  private readonly timeoutMs: number;
+  private readonly maxRetries: number;
   private userSessionIdPromise: Promise<string> | null = null;
 
   constructor(options: YouTubeAIOptions) {
     this.cookieHeader = options.cookieHeader;
     this.cookies = parseCookieHeader(options.cookieHeader);
+    this.timeoutMs = options.timeoutMs ?? 30_000;
+    this.maxRetries = options.maxRetries ?? 2;
   }
 
   /** Opens a conversation for a video. Accepts a bare video id or a full
@@ -34,10 +42,12 @@ export class YouTubeAI {
   }
 
   /** @internal Derives and caches USER_SESSION_ID via a plain page GET,
-   * cached for the lifetime of this client. */
-  private async getUserSessionId(videoId: string): Promise<string> {
+   * cached for the lifetime of this client. The first caller to trigger
+   * this bootstrap owns the signal for it; later callers share the
+   * cached result regardless of their own signal. */
+  private async getUserSessionId(videoId: string, signal: AbortSignal | undefined): Promise<string> {
     if (!this.userSessionIdPromise) {
-      this.userSessionIdPromise = this.fetchUserSessionId(videoId).catch((error: unknown) => {
+      this.userSessionIdPromise = this.fetchUserSessionId(videoId, signal).catch((error: unknown) => {
         this.userSessionIdPromise = null; // allow a retry on the next call
         throw error;
       });
@@ -45,11 +55,12 @@ export class YouTubeAI {
     return this.userSessionIdPromise;
   }
 
-  private async fetchUserSessionId(videoId: string): Promise<string> {
-    const html = await getText(`https://www.youtube.com/watch?v=${videoId}`, {
-      Cookie: this.cookieHeader,
-      "User-Agent": DEFAULT_USER_AGENT,
-    });
+  private async fetchUserSessionId(videoId: string, signal: AbortSignal | undefined): Promise<string> {
+    const html = await getText(
+      `https://www.youtube.com/watch?v=${videoId}`,
+      { Cookie: this.cookieHeader, "User-Agent": DEFAULT_USER_AGENT },
+      { timeoutMs: this.timeoutMs, maxRetries: this.maxRetries, signal },
+    );
     const match = html.match(/"USER_SESSION_ID":"([^"]+)"/);
     if (!match) {
       throw new SessionExpiredError(
@@ -59,8 +70,8 @@ export class YouTubeAI {
     return match[1]!;
   }
 
-  private async signedHeaders(videoId: string): Promise<Record<string, string>> {
-    const userSessionId = await this.getUserSessionId(videoId);
+  private async signedHeaders(videoId: string, signal: AbortSignal | undefined): Promise<Record<string, string>> {
+    const userSessionId = await this.getUserSessionId(videoId, signal);
     return {
       "content-type": "application/json",
       "content-encoding": "gzip",
@@ -79,8 +90,8 @@ export class YouTubeAI {
   }
 
   /** @internal */
-  async callGetPanel(videoId: string, body: Record<string, unknown>): Promise<unknown> {
-    const headers = await this.signedHeaders(videoId);
-    return postGzipJson(GET_PANEL_URL, headers, body);
+  async callGetPanel(videoId: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
+    const headers = await this.signedHeaders(videoId, signal);
+    return postGzipJson(GET_PANEL_URL, headers, body, { timeoutMs: this.timeoutMs, maxRetries: this.maxRetries, signal });
   }
 }

@@ -1,5 +1,5 @@
 export { YouTubeAI, type YouTubeAIOptions } from "./client.js";
-export { ChatSession } from "./session.js";
+export { ChatSession, type AskOptions } from "./session.js";
 
 export {
   AskAIUnavailableError,
@@ -8,6 +8,7 @@ export {
   InvalidVideoIdentifierError,
   NoActiveTurnError,
   SessionExpiredError,
+  TimeoutError,
   YouTubeAIError,
 } from "./errors.js";
 
