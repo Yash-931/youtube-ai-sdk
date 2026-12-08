@@ -1,4 +1,4 @@
-import type { YouTubeAI } from "./client.js";
+import type { LocaleOptions, YouTubeAI } from "./client.js";
 import { NoActiveTurnError } from "./errors.js";
 import { randomToken } from "./protocol/continuation.js";
 import { buildColdStartRequest, buildFollowUpRequest } from "./protocol/requestBuilder.js";
@@ -9,6 +9,28 @@ const SUMMARIZE_PROMPT = "Summarise the video";
 export interface AskOptions {
   /** Cancels this call in flight. */
   signal?: AbortSignal;
+}
+
+/** One question/answer exchange in a session's history. */
+export interface Turn {
+  question: string;
+  answer: AskResult;
+}
+
+/** The plain, JSON-safe state of a session — see ChatSession.serialize()
+ * and YouTubeAI.resumeSession(). */
+export interface SerializedSession {
+  videoId: string;
+  sessionToken: string;
+  lastClientMessageId?: string;
+  lastSuggestions: Suggestion[];
+  history: Turn[];
+}
+
+export interface ChatSessionInit {
+  locale?: LocaleOptions;
+  /** @internal */
+  initialState?: SerializedSession;
 }
 
 function assertNonEmptyQuestion(question: string): void {
@@ -23,14 +45,20 @@ export class ChatSession {
   readonly videoId: string;
   private readonly client: YouTubeAI;
   private readonly sessionToken: string;
+  private readonly locale: LocaleOptions | undefined;
   private lastClientMessageId: string | undefined;
-  private lastSuggestions: Suggestion[] = [];
+  private lastSuggestions: Suggestion[];
+  private history: Turn[];
 
-  /** @internal — construct via YouTubeAI.session() instead. */
-  constructor(client: YouTubeAI, videoId: string) {
+  /** @internal — construct via YouTubeAI.session()/resumeSession() instead. */
+  constructor(client: YouTubeAI, videoId: string, init: ChatSessionInit = {}) {
     this.client = client;
     this.videoId = videoId;
-    this.sessionToken = randomToken();
+    this.locale = init.locale;
+    this.sessionToken = init.initialState?.sessionToken ?? randomToken();
+    this.lastClientMessageId = init.initialState?.lastClientMessageId;
+    this.lastSuggestions = init.initialState?.lastSuggestions ?? [];
+    this.history = init.initialState?.history ?? [];
   }
 
   /** The AI-generated video summary — a cold-start with a canned prompt. */
@@ -66,13 +94,32 @@ export class ChatSession {
     return this.lastSuggestions;
   }
 
+  /** The question/answer history for this session, in order asked. */
+  getHistory(): readonly Turn[] {
+    return this.history;
+  }
+
+  /** The session's plain, JSON-safe state — pass to
+   * YouTubeAI.resumeSession() to continue this conversation later, e.g.
+   * after restoring it from storage. */
+  serialize(): SerializedSession {
+    return {
+      videoId: this.videoId,
+      sessionToken: this.sessionToken,
+      lastClientMessageId: this.lastClientMessageId,
+      lastSuggestions: [...this.lastSuggestions],
+      history: this.history.map((turn) => ({ ...turn })),
+    };
+  }
+
   private async sendColdStart(promptText: string, signal: AbortSignal | undefined): Promise<AskResult> {
     const { body, clientMessageId } = buildColdStartRequest({
       videoId: this.videoId,
       sessionToken: this.sessionToken,
       promptText,
+      clientContext: this.locale,
     });
-    return this.send(body, clientMessageId, signal);
+    return this.send(promptText, body, clientMessageId, signal);
   }
 
   private async sendFollowUp(questionText: string, signal: AbortSignal | undefined): Promise<AskResult> {
@@ -81,15 +128,22 @@ export class ChatSession {
       sessionToken: this.sessionToken,
       questionText,
       previousClientMessageId: this.lastClientMessageId,
+      clientContext: this.locale,
     });
-    return this.send(body, clientMessageId, signal);
+    return this.send(questionText, body, clientMessageId, signal);
   }
 
-  private async send(body: Record<string, unknown>, clientMessageId: string, signal: AbortSignal | undefined): Promise<AskResult> {
+  private async send(
+    questionText: string,
+    body: Record<string, unknown>,
+    clientMessageId: string,
+    signal: AbortSignal | undefined,
+  ): Promise<AskResult> {
     const responseJson = await this.client.callGetPanel(this.videoId, body, signal);
     const result = parseAskResponse(responseJson);
     this.lastClientMessageId = clientMessageId;
     this.lastSuggestions = result.suggestions;
+    this.history.push({ question: questionText, answer: result });
     return result;
   }
 }

@@ -76,6 +76,19 @@ describe("ChatSession", () => {
     expect(callGetPanel).not.toHaveBeenCalled();
   });
 
+  it("forwards a locale override into the request's client context", async () => {
+    const callGetPanel = vi.fn().mockImplementationOnce(async (_videoId: string, body: any) =>
+      fakeAnswerResponse(body.formData.inputComposerFormData.clientMessageId, "answer"),
+    );
+    const session = new ChatSession(fakeClientWith(callGetPanel), VIDEO_ID, { locale: { hl: "fr", gl: "FR" } });
+
+    await session.ask("question");
+
+    const body = callGetPanel.mock.calls[0]![1] as any;
+    expect(body.context.client.hl).toBe("fr");
+    expect(body.context.client.gl).toBe("FR");
+  });
+
   it("passes an AbortSignal through to the underlying client call", async () => {
     const callGetPanel = vi.fn().mockImplementationOnce(async (_videoId: string, body: any) =>
       fakeAnswerResponse(body.formData.inputComposerFormData.clientMessageId, "answer"),
@@ -86,6 +99,54 @@ describe("ChatSession", () => {
     await session.ask("question", { signal: controller.signal });
 
     expect(callGetPanel.mock.calls[0]![2]).toBe(controller.signal);
+  });
+
+  it("getHistory() records each question/answer turn in order", async () => {
+    const callGetPanel = vi
+      .fn()
+      .mockImplementationOnce(async (_videoId: string, body: any) =>
+        fakeAnswerResponse(body.formData.inputComposerFormData.clientMessageId, "first answer"),
+      )
+      .mockImplementationOnce(async (_videoId: string, body: any) =>
+        fakeAnswerResponse(body.formData.inputComposerFormData.clientMessageId, "second answer"),
+      );
+    const session = new ChatSession(fakeClientWith(callGetPanel), VIDEO_ID);
+
+    await session.ask("question one");
+    await session.ask("question two");
+
+    const history = session.getHistory();
+    expect(history).toHaveLength(2);
+    expect(history[0]!.question).toBe("question one");
+    expect(history[0]!.answer.text).toBe("first answer");
+    expect(history[1]!.question).toBe("question two");
+    expect(history[1]!.answer.text).toBe("second answer");
+  });
+
+  it("serialize() then resuming from it continues the same conversation", async () => {
+    const callGetPanel = vi
+      .fn()
+      .mockImplementationOnce(async (_videoId: string, body: any) =>
+        fakeAnswerResponse(body.formData.inputComposerFormData.clientMessageId, "first answer"),
+      )
+      .mockImplementationOnce(async (_videoId: string, body: any) =>
+        fakeAnswerResponse(body.formData.inputComposerFormData.clientMessageId, "second answer"),
+      );
+    const client = fakeClientWith(callGetPanel);
+    const session = new ChatSession(client, VIDEO_ID);
+    await session.ask("question one");
+
+    const serialized = session.serialize();
+    const resumed = new ChatSession(client, serialized.videoId, { initialState: serialized });
+
+    // A resumed session continues as a follow-up, chained to the original turn.
+    await resumed.ask("question two");
+    const secondBody = callGetPanel.mock.calls[1]![1] as any;
+    expect(secondBody.formData.inputComposerFormData.previousClientMessageId).toBe(
+      serialized.lastClientMessageId,
+    );
+    expect(resumed.getHistory()).toHaveLength(2);
+    expect(resumed.getHistory()[0]!.question).toBe("question one");
   });
 
   it("getSuggestions() reads cached chips without an extra network call", async () => {

@@ -3,8 +3,15 @@ import { SessionExpiredError } from "./errors.js";
 import { DEFAULT_CLIENT_VERSION, DEFAULT_USER_AGENT } from "./protocol/clientContext.js";
 import { parseCookieHeader } from "./protocol/cookies.js";
 import { resolveVideoId } from "./protocol/videoId.js";
-import { ChatSession } from "./session.js";
+import { ChatSession, type SerializedSession } from "./session.js";
 import { GET_PANEL_URL, getText, postGzipJson } from "./transport/http.js";
+
+export interface LocaleOptions {
+  /** UI/content language, e.g. "en-US". Defaults to "en-US". */
+  hl?: string;
+  /** Geolocation country code, e.g. "US". Defaults to "US". */
+  gl?: string;
+}
 
 export interface YouTubeAIOptions {
   /** The full `Cookie` header string from an authenticated YouTube
@@ -15,6 +22,13 @@ export interface YouTubeAIOptions {
   timeoutMs?: number;
   /** Default retry attempts for transient (5xx/timeout/network) failures. Defaults to 2. */
   maxRetries?: number;
+  /** Default language/region for new sessions. Overridable per session. */
+  locale?: LocaleOptions;
+}
+
+export interface SessionOptions {
+  /** Overrides the client's default locale for this session only. */
+  locale?: LocaleOptions;
 }
 
 /** Holds a YouTube session's credentials and opens per-video chat
@@ -25,6 +39,7 @@ export class YouTubeAI {
   private readonly cookieHeader: string;
   private readonly timeoutMs: number;
   private readonly maxRetries: number;
+  private readonly locale: LocaleOptions;
   private userSessionIdPromise: Promise<string> | null = null;
 
   constructor(options: YouTubeAIOptions) {
@@ -32,13 +47,23 @@ export class YouTubeAI {
     this.cookies = parseCookieHeader(options.cookieHeader);
     this.timeoutMs = options.timeoutMs ?? 30_000;
     this.maxRetries = options.maxRetries ?? 2;
+    this.locale = options.locale ?? {};
   }
 
   /** Opens a conversation for a video. Accepts a bare video id or a full
    * YouTube URL (watch/youtu.be/embed/shorts/live). */
-  session(videoIdOrUrl: string): ChatSession {
+  session(videoIdOrUrl: string, options: SessionOptions = {}): ChatSession {
     const videoId = resolveVideoId(videoIdOrUrl);
-    return new ChatSession(this, videoId);
+    return new ChatSession(this, videoId, { locale: options.locale ?? this.locale });
+  }
+
+  /** Reconstructs a session from ChatSession.serialize() — e.g. after
+   * restoring a conversation from storage across a process restart. */
+  resumeSession(serialized: SerializedSession, options: SessionOptions = {}): ChatSession {
+    return new ChatSession(this, serialized.videoId, {
+      locale: options.locale ?? this.locale,
+      initialState: serialized,
+    });
   }
 
   /** @internal Derives and caches USER_SESSION_ID via a plain page GET,

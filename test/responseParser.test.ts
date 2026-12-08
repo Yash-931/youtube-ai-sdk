@@ -40,7 +40,25 @@ describe("parseAskResponse", () => {
     const result = parseAskResponse(response);
     expect(result.text).toBe("The answer is 42.");
     expect(result.clientMessageId).toBe("youchat-123");
-    expect(result.citations).toEqual([{ startIndex: 4, length: 6, videoId: "abc", startTimeSeconds: 90 }]);
+    expect(result.citations).toEqual([
+      {
+        startIndex: 4,
+        length: 6,
+        videoId: "abc",
+        startTimeSeconds: 90,
+        url: "https://www.youtube.com/watch?v=abc&t=90s",
+      },
+    ]);
+  });
+
+  it("strips light markdown into plainText", () => {
+    const response = wrapAnswer({
+      id: "youchat-1",
+      text: { content: "**Bold** and _italic_ and `code` and [a link](https://example.com)." },
+    });
+
+    const result = parseAskResponse(response);
+    expect(result.plainText).toBe("Bold and italic and code and a link.");
   });
 
   it("extracts suggestions from a sibling chip item", () => {

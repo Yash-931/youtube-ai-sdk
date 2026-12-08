@@ -1,5 +1,5 @@
-export { YouTubeAI, type YouTubeAIOptions } from "./client.js";
-export { ChatSession, type AskOptions } from "./session.js";
+export { YouTubeAI, type LocaleOptions, type SessionOptions, type YouTubeAIOptions } from "./client.js";
+export { ChatSession, type AskOptions, type SerializedSession, type Turn } from "./session.js";
 
 export {
   AskAIUnavailableError,

@@ -1,4 +1,5 @@
 import { AskAIUnavailableError, SessionExpiredError } from "../errors.js";
+import { stripMarkdown } from "../util/plainText.js";
 
 const GENERIC_ERROR_TEXT = "Something went wrong. Please try again.";
 
@@ -7,6 +8,8 @@ export interface Citation {
   length: number;
   videoId: string;
   startTimeSeconds: number;
+  /** Direct link into the cited video at the cited timestamp. */
+  url: string;
 }
 
 export interface Suggestion {
@@ -23,6 +26,8 @@ export interface Source {
 
 export interface AskResult {
   text: string;
+  /** `text` with its light markdown (bold/italic/code/links/headers/bullets) stripped. */
+  plainText: string;
   clientMessageId: string;
   citations: Citation[];
   suggestions: Suggestion[];
@@ -41,11 +46,13 @@ function extractCitations(textNode: any): Citation[] {
   for (const run of runs) {
     const watch = run?.onTap?.innertubeCommand?.watchEndpoint;
     if (watch && typeof run.startIndex === "number" && typeof run.length === "number") {
+      const startTimeSeconds = watch.startTimeSeconds ?? 0;
       citations.push({
         startIndex: run.startIndex,
         length: run.length,
         videoId: watch.videoId,
-        startTimeSeconds: watch.startTimeSeconds ?? 0,
+        startTimeSeconds,
+        url: `https://www.youtube.com/watch?v=${watch.videoId}&t=${startTimeSeconds}s`,
       });
     }
   }
@@ -111,6 +118,7 @@ export function parseAskResponse(responseJson: unknown): AskResult {
 
       return {
         text,
+        plainText: stripMarkdown(text),
         clientMessageId: viewModel.id,
         citations: extractCitations(viewModel.text),
         suggestions: extractSuggestions(contents),

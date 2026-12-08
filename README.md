@@ -83,15 +83,45 @@ controller.abort(); // cancels the in-flight request
 
 Retries never apply to `SessionExpiredError` or other non-transient failures — a retry can't fix an expired cookie or a disabled feature. An aborted call is never retried either.
 
+### Conversation history
+
+```ts
+console.log(session.getHistory()); // [{ question, answer }, ...] in order asked
+```
+
+### Resuming a session
+
+A session's state is plain, JSON-safe data — persist it (a database, a file, a queue message) and reconstruct the same conversation later, in a different process:
+
+```ts
+const saved = session.serialize();
+// ... later, possibly in a different process ...
+const resumed = client.resumeSession(saved);
+await resumed.followUp("one more question"); // continues the original conversation
+```
+
+### Locale
+
+```ts
+const client = new YouTubeAI({
+  cookieHeader: process.env.YOUTUBE_COOKIE_HEADER!,
+  locale: { hl: "fr", gl: "FR" }, // default for every session this client opens
+});
+
+// Or override it for just one session:
+const session = client.session(videoUrl, { locale: { hl: "es", gl: "ES" } });
+```
+
 ### Result shape
 
 ```ts
 interface AskResult {
-  text: string;            // the answer, light markdown
+  text: string;             // the answer, light markdown
+  plainText: string;        // text with markdown stripped
   clientMessageId: string;
-  citations: Citation[];   // inline timestamp links into the video
+  citations: Citation[];    // inline timestamp links into the video, each with a ready-to-use `url`
   suggestions: Suggestion[]; // follow-up questions the model suggests
-  sources: Source[];       // web-grounded citations, when the answer isn't purely video-based
+  sources: Source[];        // web-grounded citations, when the answer isn't purely video-based
 }
 ```
 
