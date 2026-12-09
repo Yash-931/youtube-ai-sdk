@@ -7,12 +7,33 @@ suggested questions, driven directly against YouTube's own internal API.
 > **Unofficial.** This talks to an internal endpoint YouTube's website
 > uses for itself, not a published/public API. It can change or break
 > without notice. See [docs/architecture.md](docs/architecture.md) and
-> [analysis/docs/reverse-engineering-notes.md](analysis/docs/reverse-engineering-notes.md)
-> for how it was reverse-engineered and what's known/unknown about it.
+> [docs/reverse-engineering/](docs/reverse-engineering/index.md) for how
+> it was reverse-engineered and what's known/unknown about it.
 
 **Node.js only — not browser-safe.** Auth is built on a real YouTube
 account's session cookies; shipping that into a browser bundle would
 expose a user's live session to whatever page embeds it.
+
+## Disclaimer
+
+This project is **not affiliated with, endorsed by, or sponsored by
+Google LLC or YouTube**. "YouTube" is a trademark of Google LLC; its use
+here is purely descriptive, to identify the service this talks to.
+
+This talks to a private, undocumented endpoint YouTube's own web client
+uses internally — not a published or supported API — found and described
+through the reverse-engineering process in
+[docs/reverse-engineering/](docs/reverse-engineering/index.md). It can change,
+rate-limit, or stop working at any time without notice, and no version of
+this package is guaranteed to keep working against a future YouTube
+change. It's provided for research and personal/educational use, as-is,
+with no warranty — see [LICENSE](LICENSE).
+
+Using it means authenticating as a real Google account via that account's
+own session cookies, against an endpoint Google hasn't published for
+third-party use. You're responsible for your own compliance with
+[YouTube's Terms of Service](https://www.youtube.com/t/terms) and
+Google's own terms before using this against your account.
 
 ## Install
 
@@ -155,3 +176,11 @@ npm run typecheck
 npm test
 npm run build
 ```
+
+## More
+
+- [docs/reverse-engineering/](docs/reverse-engineering/index.md) — how this
+  endpoint was found and how each piece of the protocol works.
+- [docs/architecture.md](docs/architecture.md) — how the SDK itself is
+  built on top of that.
+- [CHANGELOG.md](CHANGELOG.md).

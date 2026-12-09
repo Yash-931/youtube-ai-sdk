@@ -1,0 +1,56 @@
+name: Ask AI / request stopped working
+description: Something that used to work now fails — likely YouTube changed something server-side.
+labels: ["upstream-change"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This SDK talks to an undocumented internal YouTube endpoint (see
+        [docs/reverse-engineering/](../../docs/reverse-engineering/index.md)).
+        YouTube can change it at any time without notice — this template
+        is for exactly that failure mode.
+
+        **Before filing:** rule out an expired cookie header first —
+        cookies and the signed `authorization` header both go stale
+        within roughly 12–33 minutes. Re-paste a fresh cookie header and
+        confirm the failure still happens.
+  - type: input
+    id: version
+    attributes:
+      label: Package version
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What actually happened
+      description: Include the error name/message if one was thrown (e.g. `AskAIUnavailableError: ...`).
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: >
+        A short code snippet that triggers it. Do NOT paste your cookie
+        header, authorization header, or any other real credential value
+        here — redact it first.
+      render: ts
+    validations:
+      required: true
+  - type: textarea
+    id: raw
+    attributes:
+      label: Raw response body, if you have it
+      description: >
+        If an `HttpError` or `AskAIUnavailableError` was thrown, its
+        `.cause` holds the raw response — paste it here if available.
+        Still check it for anything account-specific before pasting.
+      render: json

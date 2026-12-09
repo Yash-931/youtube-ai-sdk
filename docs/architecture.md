@@ -4,9 +4,9 @@ This is the forward-looking design for the npm package itself — how the SDK
 is put together, what it asks a developer for, and how data moves through
 it. For the reverse-engineered protocol details this design is built on
 (request/response shapes, the SAPISIDHASH formula, continuation token
-encoding, etc.), see `analysis/docs/reverse-engineering-notes.md` — that
-doc is the source of truth for "what YouTube actually does"; this one is
-the source of truth for "how the SDK is built on top of that."
+encoding, etc.), see [reverse-engineering/](reverse-engineering/index.md) —
+those docs are the source of truth for "what YouTube actually does"; this
+one is the source of truth for "how the SDK is built on top of that."
 
 ## Scope and runtime target
 
