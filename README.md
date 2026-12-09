@@ -184,3 +184,4 @@ npm run build
 - [docs/architecture.md](docs/architecture.md) — how the SDK itself is
   built on top of that.
 - [CHANGELOG.md](CHANGELOG.md).
+- [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [SECURITY.md](SECURITY.md).
