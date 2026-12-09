@@ -82,10 +82,25 @@ you've confirmed something currently listed as an open question):
 
 ## CI
 
-Every push to `main` and every PR runs `npm run typecheck`, `npm test`,
-and `npm run build` on Node 18.17 (the floor in `engines`), 20.x, and
-22.x — see `.github/workflows/ci.yml`. A PR that fails any of these
-won't be merged.
+Every push to `main` and every PR runs two jobs — see
+`.github/workflows/ci.yml`:
+
+- **build**: `npm run typecheck` + `npm run build` on Node 18.17 (the
+  floor in `engines`), 20.x, and 22.x — the full range the *published
+  package* claims to support.
+- **test**: `npm test` on Node 22.x and 24.x only. vitest 5.x (kept for a
+  fixed critical RCE in an earlier major — see below) only runs on Node
+  ^22.12/^24/>=26, which is narrower than what the package itself
+  supports; that's a constraint of the test runner, not of the SDK code.
+
+A PR that fails either job won't be merged.
+
+**If you're bumping vitest:** check its `engines.node` field first. Every
+vitest major old enough to run on Node 18/20 carries a critical
+`tinypool` prototype-pollution RCE (fixed only in 5.x, which dropped
+Node 18/20 support) — there's no version that satisfies both "runs on
+our stated floor" and "isn't carrying that RCE." Don't downgrade vitest
+to "fix" a Node-version mismatch without checking this first.
 
 ## Releasing (maintainer only)
 

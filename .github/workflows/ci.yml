@@ -9,7 +9,11 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  # Verifies the published package's own claimed Node range (package.json's
+  # "engines") actually typechecks and builds — this is a wider range than
+  # vitest can run on, see the "test" job below.
+  build:
+    name: typecheck + build (node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -23,5 +27,24 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test
       - run: npm run build
+
+  # vitest 5.x only runs on Node ^22.12 / ^24 / >=26 — every older vitest
+  # major that supports Node 18/20 still carries the critical tinypool RCE
+  # this version was bumped to fix, so there's no version that satisfies
+  # both. This is a devDependency-only constraint, unrelated to the
+  # published package's own Node support (verified by the "build" job).
+  test:
+    name: test (node ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: ["22.x", "24.x"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+      - run: npm ci
+      - run: npm test
