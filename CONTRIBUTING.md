@@ -79,3 +79,27 @@ you've confirmed something currently listed as an open question):
   alone.
 - Link to a captured request/response if a protocol change is based on
   one — redacted of any credential, per above.
+
+## CI
+
+Every push to `main` and every PR runs `npm run typecheck`, `npm test`,
+and `npm run build` on Node 18.17 (the floor in `engines`), 20.x, and
+22.x — see `.github/workflows/ci.yml`. A PR that fails any of these
+won't be merged.
+
+## Releasing (maintainer only)
+
+Publishing is manual-trigger, not automatic on every merge to `main`:
+
+1. Bump the version in `package.json` (`npm version patch|minor|major`
+   — don't hand-edit it, so the git tag stays in sync).
+2. Push the commit and its tag.
+3. Draft a [GitHub Release](https://github.com/Yash-931/youtube-ai-kit/releases/new)
+   for that tag, with notes from `CHANGELOG.md`'s `[Unreleased]` section
+   moved under the new version heading.
+4. Publishing the release triggers `.github/workflows/publish.yml`, which
+   re-runs the full verification, checks the release tag matches
+   `package.json`'s version, and runs `npm publish --provenance`.
+
+Requires an `NPM_TOKEN` repository secret (an npm automation token with
+publish rights) — the workflow fails fast without it.

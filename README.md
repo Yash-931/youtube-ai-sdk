@@ -1,5 +1,9 @@
 # youtube-ai-kit
 
+[![CI](https://github.com/Yash-931/youtube-ai-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/Yash-931/youtube-ai-kit/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/youtube-ai-kit.svg)](https://www.npmjs.com/package/youtube-ai-kit)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 An unofficial, reverse-engineered SDK for YouTube's "Ask AI" (YouChat)
 video-interaction feature — summaries, Q&A, follow-up conversations, and
 suggested questions, driven directly against YouTube's own internal API.

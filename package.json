@@ -3,6 +3,13 @@
   "version": "0.1.0",
   "description": "Unofficial developer SDK for YouTube's Ask AI (YouChat) video-interaction features.",
   "license": "MIT",
+  "author": "Yash Aggarwal",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Yash-931/youtube-ai-kit.git"
+  },
+  "bugs": "https://github.com/Yash-931/youtube-ai-kit/issues",
+  "homepage": "https://github.com/Yash-931/youtube-ai-kit#readme",
   "type": "module",
   "engines": {
     "node": ">=18.17"
@@ -32,7 +39,8 @@
     "dev": "tsup --watch",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
