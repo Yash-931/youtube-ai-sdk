@@ -210,6 +210,15 @@ rather than hand back a "successful" generic string:
   official OAuth2-backed YouTube Data API v3 `captions.download` endpoint
   or a reverse-engineered internal one is an open decision to make when
   that phase actually starts, not now.
+- **A CLI** (`yt-ai summarize <url>`, `yt-ai ask <url> "question"`, etc.)
+  — a thin wrapper over the existing SDK, reading the cookie header from
+  an env var or a config file instead of code. Not started. Leaning
+  toward a **separate `youtube-ai-kit-cli` package** rather than a `bin`
+  entry on this one: the SDK currently has zero runtime dependencies, and
+  a CLI wants an arg-parser (and probably output formatting) that
+  shouldn't end up in every library consumer's `node_modules`. Doesn't
+  solve the credential-input problem above — it would still need the
+  same manual cookie-paste.
 
 ## Known limitations (carried over from the reverse-engineering notes)
 
