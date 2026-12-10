@@ -210,15 +210,27 @@ rather than hand back a "successful" generic string:
   official OAuth2-backed YouTube Data API v3 `captions.download` endpoint
   or a reverse-engineered internal one is an open decision to make when
   that phase actually starts, not now.
-- **A CLI** (`yt-ai summarize <url>`, `yt-ai ask <url> "question"`, etc.)
-  — a thin wrapper over the existing SDK, reading the cookie header from
-  an env var or a config file instead of code. Not started. Leaning
-  toward a **separate `youtube-ai-sdk-cli` package** rather than a `bin`
-  entry on this one: the SDK currently has zero runtime dependencies, and
-  a CLI wants an arg-parser (and probably output formatting) that
-  shouldn't end up in every library consumer's `node_modules`. Doesn't
-  solve the credential-input problem above — it would still need the
-  same manual cookie-paste.
+- **A CLI** (`yt-ai summarize <url>`, `yt-ai ask <url> "question"`,
+  `yt-ai history <url>`) — built, as a **separate `youtube-ai-sdk-cli`
+  package** in [cli/](../cli/) rather than a `bin` entry on this one: the
+  SDK stays at zero runtime dependencies for library consumers, and the
+  CLI's own deps (currently just the SDK itself — argument parsing uses
+  Node's built-in `node:util` `parseArgs`, no extra dependency needed)
+  stay out of `node_modules` for everyone who only wants the library.
+  Reads the cookie header from `YOUTUBE_COOKIE_HEADER`, same manual-paste
+  story as the SDK — this doesn't solve the credential-input problem
+  above, it still needs that. Conversations persist across separate CLI
+  invocations by serializing session state to
+  `~/.youtube-ai-sdk/sessions/<videoId>.json` and resuming from it,
+  rather than anything server-side.
+  **Not a real npm workspace** — `cli/package.json` depends on the SDK
+  via a local `"youtube-ai-sdk": "file:.."` link, which npm symlinks
+  during `npm install`. A true workspace would need the SDK itself moved
+  under a `packages/*` folder too (npm doesn't let the repo root be both
+  the workspace root and a workspace member), which felt like more
+  disruption than this warranted. Before actually publishing the CLI
+  package, that `file:` dependency needs to become a real registry
+  version range (e.g. `"^1.0.0"`).
 
 ## Known limitations (carried over from the reverse-engineering notes)
 
@@ -266,5 +278,13 @@ youtube-ai-sdk/
 ├── package.json              # "exports" map (ESM+CJS), "types", "files": ["dist", ...]
 ├── tsconfig.json
 ├── README.md
-└── LICENSE
+├── LICENSE
+└── cli/                      # youtube-ai-sdk-cli — separate package, see above
+    ├── src/
+    │   ├── cli.ts             # command dispatch, arg parsing, error formatting
+    │   └── sessionStore.ts    # persists serialize()d sessions to ~/.youtube-ai-sdk/
+    ├── test/
+    ├── package.json           # depends on the SDK via "file:.." (see above)
+    ├── README.md
+    └── LICENSE
 ```

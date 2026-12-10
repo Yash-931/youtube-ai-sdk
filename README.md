@@ -162,15 +162,23 @@ interface AskResult {
 | `HttpError` | A non-200 response or unparseable response body. Carries the raw body as `.cause`. |
 | `TimeoutError` | A request didn't complete within `timeoutMs`. |
 
+## Command-line interface
+
+A separate package, [`youtube-ai-sdk-cli`](cli/README.md), wraps this SDK
+for terminal use (`yt-ai summarize <url>`, `yt-ai ask <url> "question"`,
+with conversations persisted between runs). It lives in [cli/](cli/) in
+this same repo. Cookies are still supplied manually via an environment
+variable — see its README.
+
 ## What's not here yet
 
 - `getTranscript()` — deferred to a later phase; see
   [docs/architecture.md](docs/architecture.md#roadmap--explicitly-out-of-scope-for-v1).
-- An automated login CLI — tried and found not to work: Google's sign-in
+- An automated login flow — tried and found not to work: Google's sign-in
   blocks automated browsers outright, before credentials are even
   entered. See [docs/architecture.md](docs/architecture.md#roadmap--explicitly-out-of-scope-for-v1)
   for what was tried and the one legitimate alternative shape left.
-  Cookies are supplied manually as shown above.
+  Cookies are supplied manually as shown above (or via the CLI's env var).
 
 ## Development
 
