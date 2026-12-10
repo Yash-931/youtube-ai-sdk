@@ -1,7 +1,7 @@
-# youtube-ai-kit
+# youtube-ai-sdk
 
-[![CI](https://github.com/Yash-931/youtube-ai-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/Yash-931/youtube-ai-kit/actions/workflows/ci.yml)
-[![npm version](https://img.shields.io/npm/v/youtube-ai-kit.svg)](https://www.npmjs.com/package/youtube-ai-kit)
+[![CI](https://github.com/Yash-931/youtube-ai-sdk/actions/workflows/ci.yml/badge.svg)](https://github.com/Yash-931/youtube-ai-sdk/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/youtube-ai-sdk.svg)](https://www.npmjs.com/package/youtube-ai-sdk)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 An unofficial, reverse-engineered SDK for YouTube's "Ask AI" (YouChat)
@@ -42,7 +42,7 @@ Google's own terms before using this against your account.
 ## Install
 
 ```sh
-npm install youtube-ai-kit
+npm install youtube-ai-sdk
 ```
 
 ## The one input it needs: your session cookies
@@ -73,7 +73,7 @@ header when it's thrown.
 ## Usage
 
 ```ts
-import { YouTubeAI } from "youtube-ai-kit";
+import { YouTubeAI } from "youtube-ai-sdk";
 
 const client = new YouTubeAI({ cookieHeader: process.env.YOUTUBE_COOKIE_HEADER! });
 

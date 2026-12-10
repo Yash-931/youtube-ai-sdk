@@ -109,7 +109,7 @@ Publishing is manual-trigger, not automatic on every merge to `main`:
 1. Bump the version in `package.json` (`npm version patch|minor|major`
    — don't hand-edit it, so the git tag stays in sync).
 2. Push the commit and its tag.
-3. Draft a [GitHub Release](https://github.com/Yash-931/youtube-ai-kit/releases/new)
+3. Draft a [GitHub Release](https://github.com/Yash-931/youtube-ai-sdk/releases/new)
    for that tag, with notes from `CHANGELOG.md`'s `[Unreleased]` section
    moved under the new version heading.
 4. Publishing the release triggers `.github/workflows/publish.yml`, which
