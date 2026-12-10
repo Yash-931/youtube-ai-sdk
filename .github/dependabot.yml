@@ -7,6 +7,16 @@ updates:
     groups:
       dev-dependencies:
         dependency-type: development
+    ignore:
+      # typescript 7.x breaks tsc on Node 18 (ERR_UNKNOWN_FILE_EXTENSION)
+      # and breaks tsup's dts build (rollup-plugin-dts needs the compiler
+      # API typescript 7 removed). Revisit once the toolchain catches up.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # tsup 9.x's own toolchain (vite/rolldown/etc.) raises the minimum
+      # Node version past our engines.node (>=18.17).
+      - dependency-name: "tsup"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
