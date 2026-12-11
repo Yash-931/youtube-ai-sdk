@@ -48,3 +48,27 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+
+  # The CLI package (cli/) depends on the SDK via a local `file:` link
+  # (no real npm workspace between them), resolved through the SDK's
+  # package.json "exports" map — which points at dist/, not src/. So the
+  # SDK has to be built here first, or the CLI can't even typecheck.
+  cli:
+    name: cli package (typecheck + test + build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.x"
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm ci
+        working-directory: cli
+      - run: npm run typecheck
+        working-directory: cli
+      - run: npm test
+        working-directory: cli
+      - run: npm run build
+        working-directory: cli

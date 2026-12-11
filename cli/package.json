@@ -1,0 +1,48 @@
+{
+  "name": "youtube-ai-sdk-cli",
+  "version": "0.1.0",
+  "description": "Command-line interface for youtube-ai-sdk — summarize and ask questions about YouTube videos from the terminal.",
+  "license": "MIT",
+  "author": "Yash Aggarwal",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Yash-931/youtube-ai-sdk.git",
+    "directory": "cli"
+  },
+  "bugs": "https://github.com/Yash-931/youtube-ai-sdk/issues",
+  "homepage": "https://github.com/Yash-931/youtube-ai-sdk#readme",
+  "type": "module",
+  "bin": {
+    "yt-ai": "./dist/cli.js"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "youtube-ai-sdk": "file:.."
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsup": "^8.3.5",
+    "typescript": "^5.7.2",
+    "vitest": "^5.1.2"
+  },
+  "keywords": [
+    "youtube",
+    "ai",
+    "youchat",
+    "cli"
+  ]
+}
