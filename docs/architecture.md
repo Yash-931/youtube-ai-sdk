@@ -234,7 +234,8 @@ rather than hand back a "successful" generic string:
   in the README. Revisit this shape specifically if the login CLI is
   picked back up later — not the automated-browser-window approach.
 - **A CLI** (`yt-ai summarize <url>`, `yt-ai ask <url> "question"`,
-  `yt-ai history <url>`) — built, as a **separate `youtube-ai-sdk-cli`
+  `yt-ai history <url>`, `yt-ai transcript <url>`) — built, as a
+  **separate `youtube-ai-sdk-cli`
   package** in [cli/](../cli/) rather than a `bin` entry on this one: the
   SDK stays at zero runtime dependencies for library consumers, and the
   CLI's own deps (currently just the SDK itself — argument parsing uses

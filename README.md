@@ -191,9 +191,10 @@ interface AskResult {
 
 A separate package, [`youtube-ai-sdk-cli`](cli/README.md), wraps this SDK
 for terminal use (`yt-ai summarize <url>`, `yt-ai ask <url> "question"`,
-with conversations persisted between runs). It lives in [cli/](cli/) in
-this same repo. Cookies are still supplied manually via an environment
-variable — see its README.
+`yt-ai transcript <url>`, with conversations persisted between runs). It
+lives in [cli/](cli/) in this same repo. `transcript` needs no setup;
+`summarize`/`ask`/`history` still need a cookie supplied manually via an
+environment variable — see its README.
 
 ## What's not here yet
 
