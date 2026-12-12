@@ -5,8 +5,9 @@
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 An unofficial, reverse-engineered SDK for YouTube's "Ask AI" (YouChat)
-video-interaction feature — summaries, Q&A, follow-up conversations, and
-suggested questions, driven directly against YouTube's own internal API.
+video-interaction feature — summaries, Q&A, follow-up conversations,
+suggested questions, and transcripts — driven directly against YouTube's
+own internal API.
 
 > **Unofficial.** This talks to an internal endpoint YouTube's website
 > uses for itself, not a published/public API. It can change or break
@@ -47,10 +48,13 @@ npm install youtube-ai-sdk
 
 ## The one input it needs: your session cookies
 
-Everything else (the account-identity value the auth scheme needs, the
-per-conversation session id, the request's client-metadata boilerplate)
-is derived or generated internally. You just need the `Cookie` header
-from an authenticated YouTube session:
+`getTranscript()` is the exception — it works with no cookies at all, see
+[below](#transcripts). Everything else (`session()`, `ask()`,
+`summarize()`, `followUp()`) needs a real account: the account-identity
+value the auth scheme needs, the per-conversation session id, and the
+request's client-metadata boilerplate are all derived or generated
+internally, but you still need the `Cookie` header from an authenticated
+YouTube session:
 
 1. Open [youtube.com](https://www.youtube.com) in a browser, logged in.
 2. Open DevTools → **Network** tab → check **Disable cache** → hard
@@ -137,6 +141,26 @@ const client = new YouTubeAI({
 const session = client.session(videoUrl, { locale: { hl: "es", gl: "ES" } });
 ```
 
+### Transcripts
+
+No cookies needed — `getTranscript()` works on a client constructed with
+no `cookieHeader` at all:
+
+```ts
+import { YouTubeAI } from "youtube-ai-sdk";
+
+const client = new YouTubeAI(); // no cookieHeader
+const segments = await client.getTranscript("https://www.youtube.com/watch?v=VIDEO_ID");
+console.log(segments); // [{ text: "...", startTimeSeconds: 12.4 }, ...]
+
+// Or from an existing session:
+console.log(await session.getTranscript());
+```
+
+Always returns the video's default caption track — no
+language/translation selection yet. Throws `TranscriptUnavailableError`
+if the video has no transcript.
+
 ### Result shape
 
 ```ts
@@ -159,6 +183,7 @@ interface AskResult {
 | `SessionExpiredError` | Cookies parse fine, but the account shows as logged out server-side — supply a fresh cookie header. |
 | `AskAIUnavailableError` | A genuine generic/degraded response unrelated to auth (e.g. Ask AI isn't enabled for this video). |
 | `NoActiveTurnError` | `followUp()` was called before any turn exists in the session. |
+| `TranscriptUnavailableError` | `getTranscript()` found no transcript for the video. |
 | `HttpError` | A non-200 response or unparseable response body. Carries the raw body as `.cause`. |
 | `TimeoutError` | A request didn't complete within `timeoutMs`. |
 
@@ -172,8 +197,6 @@ variable — see its README.
 
 ## What's not here yet
 
-- `getTranscript()` — deferred to a later phase; see
-  [docs/architecture.md](docs/architecture.md#roadmap--explicitly-out-of-scope-for-v1).
 - An automated login flow — tried and found not to work: Google's sign-in
   blocks automated browsers outright, before credentials are even
   entered. See [docs/architecture.md](docs/architecture.md#roadmap--explicitly-out-of-scope-for-v1)

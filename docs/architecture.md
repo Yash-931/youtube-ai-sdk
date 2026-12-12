@@ -11,8 +11,7 @@ one is the source of truth for "how the SDK is built on top of that."
 ## Scope and runtime target
 
 Targets the capabilities listed in `CLAUDE.md`: `summarize()`, `ask()`,
-`getSuggestions()`, `followUp()` for v1. `getTranscript()` is deferred to
-a later phase — see Roadmap.
+`getSuggestions()`, `followUp()`, and `getTranscript()`.
 
 **Node.js only, not browser-safe.** The whole auth scheme is built on a
 real Google account's session cookies. Shipping that into a browser bundle
@@ -23,16 +22,23 @@ README says this plainly up front.
 
 ## What the developer provides
 
-Just one thing: **the YouTube session's cookie header**, as a raw string
-copied from an authenticated browser (`SID`, `HSID`, `SSID`, `SAPISID`,
-`__Secure-1PSID`/`3PSID`, `__Secure-1PAPISID`/`3PAPISID`, `LOGIN_INFO`,
-etc. — the full set, not just the `SAPISID`-family ones used in hashing).
+For `session()`/`ask()`/`summarize()`: **the YouTube session's cookie
+header**, as a raw string copied from an authenticated browser (`SID`,
+`HSID`, `SSID`, `SAPISID`, `__Secure-1PSID`/`3PSID`,
+`__Secure-1PAPISID`/`3PAPISID`, `LOGIN_INFO`, etc. — the full set, not
+just the `SAPISID`-family ones used in hashing).
 
 ```ts
 const client = new YouTubeAI({ cookieHeader: "SID=...; SAPISID=...; ..." });
 ```
 
-Nothing else is required up front:
+`getTranscript()` is the one exception — see
+[its own section below](#gettranscript-needs-no-authentication). It works
+on `new YouTubeAI()` with no `cookieHeader` at all; calling
+`session()`/`resumeSession()` without one throws `AuthenticationError`
+immediately, rather than failing confusingly on the first network call.
+
+Nothing else is required up front for the authenticated capabilities:
 
 - **`USER_SESSION_ID`** (the account-identity value the auth hash needs)
   is *not* a developer input. The client derives and caches it internally
@@ -67,10 +73,8 @@ await session.summarize();          // canned "Summarise the video" cold-start
 await session.ask("question");      // cold-start if first turn, follow-up otherwise
 await session.followUp("question"); // same mechanism as ask(), requires an existing turn
 session.getSuggestions();           // reads chips off the last response, no network call
+await session.getTranscript();      // works even on a cookieHeader-less client
 ```
-
-`getTranscript()` is deliberately **not** part of the v1 surface — see
-Roadmap below.
 
 `ask()` and `followUp()` are the same underlying mechanism: the session
 already knows from its own state whether this is the first turn (needs the
@@ -104,6 +108,26 @@ handles:
 
 Anything that doesn't match throws `InvalidVideoIdentifierError` rather
 than silently sending a malformed request.
+
+### `getTranscript()` needs no authentication
+
+Unlike every other capability here, `getTranscript()` talks to YouTube
+completely anonymously — confirmed live (see
+[reverse-engineering/transcript.md](reverse-engineering/transcript.md)):
+no `cookieHeader`, no `USER_SESSION_ID` bootstrap, no `SAPISIDHASH`
+signing, not even a visitor-id header. It still goes through the same
+`get_panel` endpoint Ask AI uses, but with a different, unwrapped request
+shape (`panelId` + `params` instead of `continuation`) that the server
+happily answers for a logged-out caller.
+
+```ts
+const client = new YouTubeAI(); // no cookieHeader at all
+const segments = await client.getTranscript("wTg5tqkScxU");
+// [{ text: "...", startTimeSeconds: 12.4 }, ...]
+```
+
+`ChatSession.getTranscript()` is a thin convenience over the same call,
+for when a session object is already in hand.
 
 ## Layers and data flow
 
@@ -164,8 +188,9 @@ instead of a real HTTP error — both for bad/expired auth and for a
 logged-out cookie set. `ResponseParser` must actively classify these
 rather than hand back a "successful" generic string:
 
-- **`AuthenticationError`** — cookies rejected outright, or structurally
-  invalid.
+- **`AuthenticationError`** — cookies rejected outright, structurally
+  invalid, or missing entirely for a capability that needs one
+  (`session()`/`resumeSession()` without a `cookieHeader`).
 - **`SessionExpiredError`** — cookies parse fine but the account shows as
   logged out (`mainAppWebResponseContext.loggedOut: true`, `logged_in:
   "0"`). Session cookies are not a "set once, forever" credential (see
@@ -177,6 +202,9 @@ rather than hand back a "successful" generic string:
 - **`AskAIUnavailableError`** — a genuine generic-answer response from the
   server unrelated to auth (e.g. Ask AI not enabled for that video) —
   distinguished from `SessionExpiredError` by checking `loggedOut` first.
+- **`TranscriptUnavailableError`** — `getTranscript()` found no
+  transcript panel, or no segments in it (e.g. captions disabled for that
+  video).
 
 ## Roadmap — explicitly out of scope for v1
 
@@ -205,11 +233,6 @@ rather than hand back a "successful" generic string:
   for now; v1 stays with manual cookie-paste from DevTools, as documented
   in the README. Revisit this shape specifically if the login CLI is
   picked back up later — not the automated-browser-window approach.
-- **`getTranscript()`** is deferred entirely to a later phase — not in the
-  v1 public API at all (see above). Whether it's eventually built on the
-  official OAuth2-backed YouTube Data API v3 `captions.download` endpoint
-  or a reverse-engineered internal one is an open decision to make when
-  that phase actually starts, not now.
 - **A CLI** (`yt-ai summarize <url>`, `yt-ai ask <url> "question"`,
   `yt-ai history <url>`) — built, as a **separate `youtube-ai-sdk-cli`
   package** in [cli/](../cli/) rather than a `bin` entry on this one: the
@@ -247,8 +270,14 @@ rather than hand back a "successful" generic string:
   token) that empirically work but aren't understood to be structurally
   checked vs. just accepted as present. Not a functional risk so far, just
   an open question about *why* they work.
-- **Unauthenticated/logged-out behavior is untested** — out of scope,
-  since the SDK's whole premise requires a real logged-in session.
+- **Unauthenticated/logged-out behavior is untested for Ask AI** — out of
+  scope there, since that capability's whole premise requires a real
+  logged-in session. (`getTranscript()` is the exception — it's
+  unauthenticated by design; see
+  [reverse-engineering/transcript.md](reverse-engineering/transcript.md).)
+- **`getTranscript()` always returns the video's default caption
+  language** — no language/translation selection yet. See
+  [reverse-engineering/open-questions.md](reverse-engineering/open-questions.md).
 
 ## Packaging
 

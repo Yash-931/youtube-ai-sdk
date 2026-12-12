@@ -1,7 +1,9 @@
 import { buildAuthorizationHeader } from "./auth/sapisidhash.js";
-import { SessionExpiredError } from "./errors.js";
+import { AuthenticationError, SessionExpiredError } from "./errors.js";
 import { DEFAULT_CLIENT_VERSION, DEFAULT_USER_AGENT } from "./protocol/clientContext.js";
 import { parseCookieHeader } from "./protocol/cookies.js";
+import { buildTranscriptRequest } from "./protocol/requestBuilder.js";
+import { parseTranscriptResponse, type TranscriptSegment } from "./protocol/transcriptParser.js";
 import { resolveVideoId } from "./protocol/videoId.js";
 import { ChatSession, type SerializedSession } from "./session.js";
 import { GET_PANEL_URL, getText, postGzipJson } from "./transport/http.js";
@@ -15,9 +17,11 @@ export interface LocaleOptions {
 
 export interface YouTubeAIOptions {
   /** The full `Cookie` header string from an authenticated YouTube
-   * session. The only required input — everything else is derived
-   * automatically. Expires after a while; see SessionExpiredError. */
-  cookieHeader: string;
+   * session. Required for session()/ask()/summarize() — everything else
+   * about signing requests is derived automatically. Not needed for
+   * getTranscript(), which works anonymously. Expires after a while;
+   * see SessionExpiredError. */
+  cookieHeader?: string;
   /** Default per-request timeout in ms. Defaults to 30000. */
   timeoutMs?: number;
   /** Default retry attempts for transient (5xx/timeout/network) failures. Defaults to 2. */
@@ -31,39 +35,87 @@ export interface SessionOptions {
   locale?: LocaleOptions;
 }
 
+export interface TranscriptOptions {
+  /** Cancels this call in flight. */
+  signal?: AbortSignal;
+}
+
 /** Holds a YouTube session's credentials and opens per-video chat
- * sessions. One instance is enough for any number of videos/sessions. */
+ * sessions. One instance is enough for any number of videos/sessions.
+ * cookieHeader may be omitted if all you need is getTranscript(). */
 export class YouTubeAI {
   /** @internal */
   readonly cookies: ReadonlyMap<string, string>;
-  private readonly cookieHeader: string;
+  private readonly cookieHeader: string | undefined;
   private readonly timeoutMs: number;
   private readonly maxRetries: number;
   private readonly locale: LocaleOptions;
   private userSessionIdPromise: Promise<string> | null = null;
 
-  constructor(options: YouTubeAIOptions) {
+  constructor(options: YouTubeAIOptions = {}) {
     this.cookieHeader = options.cookieHeader;
-    this.cookies = parseCookieHeader(options.cookieHeader);
+    this.cookies = options.cookieHeader ? parseCookieHeader(options.cookieHeader) : new Map();
     this.timeoutMs = options.timeoutMs ?? 30_000;
     this.maxRetries = options.maxRetries ?? 2;
     this.locale = options.locale ?? {};
   }
 
   /** Opens a conversation for a video. Accepts a bare video id or a full
-   * YouTube URL (watch/youtu.be/embed/shorts/live). */
+   * YouTube URL (watch/youtu.be/embed/shorts/live). Requires cookieHeader. */
   session(videoIdOrUrl: string, options: SessionOptions = {}): ChatSession {
+    this.requireCookieHeader();
     const videoId = resolveVideoId(videoIdOrUrl);
     return new ChatSession(this, videoId, { locale: options.locale ?? this.locale });
   }
 
   /** Reconstructs a session from ChatSession.serialize() — e.g. after
-   * restoring a conversation from storage across a process restart. */
+   * restoring a conversation from storage across a process restart.
+   * Requires cookieHeader. */
   resumeSession(serialized: SerializedSession, options: SessionOptions = {}): ChatSession {
+    this.requireCookieHeader();
     return new ChatSession(this, serialized.videoId, {
       locale: options.locale ?? this.locale,
       initialState: serialized,
     });
+  }
+
+  /** Fetches a video's transcript. The only capability on this class
+   * that works without a cookieHeader — YouTube serves it to logged-out
+   * requests. Returns segments in the video's default caption language. */
+  async getTranscript(videoIdOrUrl: string, options: TranscriptOptions = {}): Promise<TranscriptSegment[]> {
+    const videoId = resolveVideoId(videoIdOrUrl);
+    const body = buildTranscriptRequest({ videoId, clientContext: this.locale });
+    const responseJson = await postGzipJson(GET_PANEL_URL, this.transcriptHeaders(videoId), body, {
+      timeoutMs: this.timeoutMs,
+      maxRetries: this.maxRetries,
+      signal: options.signal,
+    });
+    return parseTranscriptResponse(responseJson);
+  }
+
+  private requireCookieHeader(): string {
+    if (!this.cookieHeader) {
+      throw new AuthenticationError(
+        "This operation requires a cookieHeader — pass one to the YouTubeAI constructor. " +
+          "getTranscript() is the only method that works without one.",
+      );
+    }
+    return this.cookieHeader;
+  }
+
+  private transcriptHeaders(videoId: string): Record<string, string> {
+    return {
+      "content-type": "application/json",
+      "content-encoding": "gzip",
+      accept: "*/*",
+      origin: "https://www.youtube.com",
+      "x-origin": "https://www.youtube.com",
+      "x-youtube-client-name": "1",
+      "x-youtube-client-version": DEFAULT_CLIENT_VERSION,
+      "x-youtube-bootstrap-logged-in": "false",
+      referer: `https://www.youtube.com/watch?v=${videoId}`,
+      "user-agent": DEFAULT_USER_AGENT,
+    };
   }
 
   /** @internal Derives and caches USER_SESSION_ID via a plain page GET,
@@ -81,9 +133,10 @@ export class YouTubeAI {
   }
 
   private async fetchUserSessionId(videoId: string, signal: AbortSignal | undefined): Promise<string> {
+    const cookieHeader = this.requireCookieHeader();
     const html = await getText(
       `https://www.youtube.com/watch?v=${videoId}`,
-      { Cookie: this.cookieHeader, "User-Agent": DEFAULT_USER_AGENT },
+      { Cookie: cookieHeader, "User-Agent": DEFAULT_USER_AGENT },
       { timeoutMs: this.timeoutMs, maxRetries: this.maxRetries, signal },
     );
     const match = html.match(/"USER_SESSION_ID":"([^"]+)"/);
@@ -96,6 +149,7 @@ export class YouTubeAI {
   }
 
   private async signedHeaders(videoId: string, signal: AbortSignal | undefined): Promise<Record<string, string>> {
+    const cookieHeader = this.requireCookieHeader();
     const userSessionId = await this.getUserSessionId(videoId, signal);
     return {
       "content-type": "application/json",
@@ -109,7 +163,7 @@ export class YouTubeAI {
       "x-youtube-bootstrap-logged-in": "true",
       referer: `https://www.youtube.com/watch?v=${videoId}`,
       "user-agent": DEFAULT_USER_AGENT,
-      cookie: this.cookieHeader,
+      cookie: cookieHeader,
       authorization: buildAuthorizationHeader(this.cookies, userSessionId),
     };
   }

@@ -23,8 +23,8 @@ function fakeAnswerResponse(id: string, content: string, extraContents: unknown[
   };
 }
 
-function fakeClientWith(callGetPanel: ReturnType<typeof vi.fn>): YouTubeAI {
-  return { callGetPanel } as unknown as YouTubeAI;
+function fakeClientWith(callGetPanel: ReturnType<typeof vi.fn>, getTranscript?: ReturnType<typeof vi.fn>): YouTubeAI {
+  return { callGetPanel, getTranscript } as unknown as YouTubeAI;
 }
 
 describe("ChatSession", () => {
@@ -164,5 +164,15 @@ describe("ChatSession", () => {
 
     expect(session.getSuggestions()).toEqual([{ id: "c1", text: "Why?", continuation: "tok" }]);
     expect(callGetPanel).toHaveBeenCalledTimes(1);
+  });
+
+  it("getTranscript() delegates to the client with this session's videoId", async () => {
+    const getTranscript = vi.fn().mockResolvedValue([{ text: "Hi.", startTimeSeconds: 0 }]);
+    const session = new ChatSession(fakeClientWith(vi.fn(), getTranscript), VIDEO_ID);
+
+    const result = await session.getTranscript();
+
+    expect(result).toEqual([{ text: "Hi.", startTimeSeconds: 0 }]);
+    expect(getTranscript).toHaveBeenCalledWith(VIDEO_ID, {});
   });
 });

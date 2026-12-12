@@ -1,8 +1,9 @@
-import type { LocaleOptions, YouTubeAI } from "./client.js";
+import type { LocaleOptions, TranscriptOptions, YouTubeAI } from "./client.js";
 import { NoActiveTurnError } from "./errors.js";
 import { randomToken } from "./protocol/continuation.js";
 import { buildColdStartRequest, buildFollowUpRequest } from "./protocol/requestBuilder.js";
 import { parseAskResponse, type AskResult, type Suggestion } from "./protocol/responseParser.js";
+import type { TranscriptSegment } from "./protocol/transcriptParser.js";
 
 const SUMMARIZE_PROMPT = "Summarise the video";
 
@@ -97,6 +98,12 @@ export class ChatSession {
   /** The question/answer history for this session, in order asked. */
   getHistory(): readonly Turn[] {
     return this.history;
+  }
+
+  /** This video's transcript. A convenience for `client.getTranscript(videoId)` —
+   * works even though every other method on this class needs cookies. */
+  async getTranscript(options: TranscriptOptions = {}): Promise<TranscriptSegment[]> {
+    return this.client.getTranscript(this.videoId, options);
   }
 
   /** The session's plain, JSON-safe state — pass to

@@ -1,4 +1,10 @@
-export { YouTubeAI, type LocaleOptions, type SessionOptions, type YouTubeAIOptions } from "./client.js";
+export {
+  YouTubeAI,
+  type LocaleOptions,
+  type SessionOptions,
+  type TranscriptOptions,
+  type YouTubeAIOptions,
+} from "./client.js";
 export { ChatSession, type AskOptions, type SerializedSession, type Turn } from "./session.js";
 
 export {
@@ -9,9 +15,11 @@ export {
   NoActiveTurnError,
   SessionExpiredError,
   TimeoutError,
+  TranscriptUnavailableError,
   YouTubeAIError,
 } from "./errors.js";
 
 export type { AskResult, Citation, Source, Suggestion } from "./protocol/responseParser.js";
+export type { TranscriptSegment } from "./protocol/transcriptParser.js";
 
 export { resolveVideoId } from "./protocol/videoId.js";

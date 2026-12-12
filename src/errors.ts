@@ -68,3 +68,12 @@ export class NoActiveTurnError extends YouTubeAIError {
     super(message);
   }
 }
+
+/** getTranscript() found no transcript for the video — captions are
+ * disabled, or the panel's response shape has changed. `cause` carries
+ * the raw response for debugging. */
+export class TranscriptUnavailableError extends YouTubeAIError {
+  constructor(message = "No transcript is available for this video.", options?: ErrorOptions) {
+    super(message, options);
+  }
+}

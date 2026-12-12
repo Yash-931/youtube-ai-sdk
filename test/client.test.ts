@@ -8,7 +8,7 @@ vi.mock("../src/transport/http.js", () => ({
 
 import { buildAuthorizationHeader } from "../src/auth/sapisidhash.js";
 import { YouTubeAI } from "../src/client.js";
-import { SessionExpiredError } from "../src/errors.js";
+import { AuthenticationError, SessionExpiredError } from "../src/errors.js";
 import { parseCookieHeader } from "../src/protocol/cookies.js";
 import { getText, postGzipJson } from "../src/transport/http.js";
 
@@ -91,5 +91,54 @@ describe("YouTubeAI", () => {
 
     const [, , , postOptions] = vi.mocked(postGzipJson).mock.calls[0]!;
     expect(postOptions).toEqual({ timeoutMs: 5000, maxRetries: 0, signal: controller.signal });
+  });
+
+  it("throws AuthenticationError from session() when no cookieHeader was given", () => {
+    const client = new YouTubeAI();
+    expect(() => client.session(VIDEO_ID)).toThrow(AuthenticationError);
+  });
+
+  it("getTranscript() works with no cookieHeader and never bootstraps USER_SESSION_ID", async () => {
+    vi.mocked(postGzipJson).mockResolvedValue({
+      content: {
+        engagementPanelSectionListRenderer: {
+          content: {
+            sectionListRenderer: {
+              contents: [
+                {
+                  itemSectionRenderer: {
+                    contents: [
+                      {
+                        macroMarkersPanelItemViewModel: {
+                          item: {
+                            timelineItemViewModel: {
+                              contentItems: [{ transcriptSegmentViewModel: { simpleText: "Hello world." } }],
+                            },
+                          },
+                          onTap: { innertubeCommand: { watchEndpoint: { startTimeSeconds: 1.5 } } },
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    });
+
+    const client = new YouTubeAI();
+    const result = await client.getTranscript(VIDEO_ID);
+
+    expect(result).toEqual([{ text: "Hello world.", startTimeSeconds: 1.5 }]);
+    expect(getText).not.toHaveBeenCalled();
+
+    const [url, headers, body] = vi.mocked(postGzipJson).mock.calls[0]!;
+    expect(url).toBe("https://www.youtube.com/youtubei/v1/get_panel?prettyPrint=false");
+    expect((headers as Record<string, string>).cookie).toBeUndefined();
+    expect((headers as Record<string, string>).authorization).toBeUndefined();
+    expect(body).toMatchObject({ panelId: "PAmodern_transcript_view" });
+    expect((body as Record<string, unknown>).params).toBeTypeOf("string");
   });
 });
