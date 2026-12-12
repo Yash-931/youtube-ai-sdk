@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import {
   AskAIUnavailableError,
   AuthenticationError,
+  formatTranscript,
   HttpError,
   InvalidVideoIdentifierError,
   NoActiveTurnError,
@@ -12,7 +13,7 @@ import {
   TranscriptUnavailableError,
   YouTubeAI,
   type AskResult,
-  type TranscriptSegment,
+  type TranscriptFormat,
 } from "youtube-ai-sdk";
 import { loadSession, saveSession } from "./sessionStore.js";
 
@@ -26,9 +27,10 @@ Usage:
   yt-ai transcript <url>             Print the video's transcript (no login needed)
 
 Options:
-  --new     ask: start a fresh conversation instead of continuing the saved one
-  --json    print the full structured result instead of plain text
-  --help    show this message
+  --new             ask: start a fresh conversation instead of continuing the saved one
+  --json            print the full structured result instead of plain text
+  --output, -o <path>   transcript: save to a file instead of printing it
+  --help            show this message
 
 summarize/ask/history require YOUTUBE_COOKIE_HEADER to be set to your
 YouTube session's Cookie header — see youtube-ai-sdk's README for how to
@@ -80,29 +82,17 @@ async function runAsk(urlOrId: string, question: string, forceNew: boolean, json
   printResult(result, json);
 }
 
-function formatTimestamp(seconds: number): string {
-  const total = Math.floor(seconds);
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  const ss = String(s).padStart(2, "0");
-  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
-}
+async function runTranscript(urlOrId: string, json: boolean, outputPath: string | undefined): Promise<void> {
+  const client = new YouTubeAI(); // no cookieHeader needed
+  const format: TranscriptFormat = json ? "json" : "text";
 
-function printTranscript(segments: TranscriptSegment[], json: boolean): void {
-  if (json) {
-    console.log(JSON.stringify(segments, null, 2));
+  if (outputPath) {
+    const segments = await client.saveTranscript(urlOrId, outputPath, { format });
+    console.log(`Saved ${segments.length} transcript segments to ${outputPath}`);
     return;
   }
-  for (const segment of segments) {
-    console.log(`[${formatTimestamp(segment.startTimeSeconds)}] ${segment.text}`);
-  }
-}
-
-async function runTranscript(urlOrId: string, json: boolean): Promise<void> {
-  const client = new YouTubeAI(); // no cookieHeader needed
   const segments = await client.getTranscript(urlOrId);
-  printTranscript(segments, json);
+  console.log(formatTranscript(segments, format));
 }
 
 function runHistory(urlOrId: string, json: boolean): void {
@@ -183,12 +173,15 @@ async function main(): Promise<void> {
   } else if (command === "transcript") {
     const { positionals, values } = parseArgs({
       args: rest,
-      options: { json: { type: "boolean", default: false } },
+      options: {
+        json: { type: "boolean", default: false },
+        output: { type: "string", short: "o" },
+      },
       allowPositionals: true,
     });
     const [url] = positionals;
-    if (!url) throw new Error("Usage: yt-ai transcript <url>");
-    await runTranscript(url, values.json);
+    if (!url) throw new Error("Usage: yt-ai transcript <url> [--output <path>]");
+    await runTranscript(url, values.json, values.output);
   } else {
     console.error(`Unknown command: ${command}\n`);
     console.log(USAGE);

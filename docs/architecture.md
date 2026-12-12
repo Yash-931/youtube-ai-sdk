@@ -129,6 +129,16 @@ const segments = await client.getTranscript("wTg5tqkScxU");
 `ChatSession.getTranscript()` is a thin convenience over the same call,
 for when a session object is already in hand.
 
+`saveTranscript(videoIdOrUrl, filePath, { format })` fetches the
+transcript and writes it to disk (plain timestamped text, or `"json"`),
+returning the segments too. `formatTranscript(segments, format)` — the
+same formatting both use internally — is exported on its own for callers
+who already have segments and just want the string, not a file write.
+`ChatSession.saveTranscript(filePath, options)` mirrors `getTranscript()`'s
+convenience split. The CLI's `yt-ai transcript <url> -o <path>` (see
+[cli/](../cli/)) is a thin wrapper over this same method — no formatting
+logic is duplicated between the two packages.
+
 ## Layers and data flow
 
 ```

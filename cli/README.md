@@ -34,6 +34,8 @@ yt-ai ask <url> "Can you say more about that?"    # continues the same conversat
 yt-ai ask <url> "Something unrelated" --new       # starts a fresh conversation instead
 yt-ai history <url>                               # shows everything asked so far
 yt-ai transcript <url>                            # no cookie needed
+yt-ai transcript <url> -o transcript.txt          # save it to a file instead of printing it
+yt-ai transcript <url> --json -o transcript.json  # ...as structured JSON
 ```
 
 Add `--json` to any command to get the full structured result (citations,

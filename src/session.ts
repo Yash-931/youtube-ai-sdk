@@ -1,4 +1,4 @@
-import type { LocaleOptions, TranscriptOptions, YouTubeAI } from "./client.js";
+import type { LocaleOptions, SaveTranscriptOptions, TranscriptOptions, YouTubeAI } from "./client.js";
 import { NoActiveTurnError } from "./errors.js";
 import { randomToken } from "./protocol/continuation.js";
 import { buildColdStartRequest, buildFollowUpRequest } from "./protocol/requestBuilder.js";
@@ -104,6 +104,12 @@ export class ChatSession {
    * works even though every other method on this class needs cookies. */
   async getTranscript(options: TranscriptOptions = {}): Promise<TranscriptSegment[]> {
     return this.client.getTranscript(this.videoId, options);
+  }
+
+  /** Fetches this video's transcript and writes it to a file. A
+   * convenience for `client.saveTranscript(videoId, filePath)`. */
+  async saveTranscript(filePath: string, options: SaveTranscriptOptions = {}): Promise<TranscriptSegment[]> {
+    return this.client.saveTranscript(this.videoId, filePath, options);
   }
 
   /** The session's plain, JSON-safe state — pass to
