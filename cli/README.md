@@ -15,9 +15,11 @@ npm install -g youtube-ai-sdk-cli
 
 ## Setup
 
-Set `YOUTUBE_COOKIE_HEADER` to your YouTube session's `Cookie` header — see
-the [SDK README](https://github.com/Yash-931/youtube-ai-sdk#readme) for how
-to copy it from DevTools:
+`transcript` needs no setup — it works anonymously. `summarize`/`ask`/
+`history` need `YOUTUBE_COOKIE_HEADER` set to your YouTube session's
+`Cookie` header — see the
+[SDK README](https://github.com/Yash-931/youtube-ai-sdk#readme) for how to
+copy it from DevTools:
 
 ```sh
 export YOUTUBE_COOKIE_HEADER="..."
@@ -31,11 +33,12 @@ yt-ai ask <url> "What's the main argument here?"
 yt-ai ask <url> "Can you say more about that?"    # continues the same conversation
 yt-ai ask <url> "Something unrelated" --new       # starts a fresh conversation instead
 yt-ai history <url>                               # shows everything asked so far
+yt-ai transcript <url>                            # no cookie needed
 ```
 
 Add `--json` to any command to get the full structured result (citations,
-suggestions, sources) instead of plain text — useful for piping into other
-tools.
+suggestions, sources, or transcript segments) instead of plain text —
+useful for piping into other tools.
 
 ## How conversations persist between runs
 
