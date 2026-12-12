@@ -36,4 +36,5 @@ to any account.
 | [continuation-token.md](continuation-token.md) | The protobuf-ish `continuation` token: field-by-field structure, the two request shapes, and the per-conversation session id findings |
 | [authentication.md](authentication.md) | The SAPISIDHASH auth scheme, how it was cracked, `USER_SESSION_ID`, capture pitfalls, and credential lifetime |
 | [response-shape.md](response-shape.md) | The response body: the answer item, citations, web-grounded sources, suggested questions |
+| [transcript.md](transcript.md) | The transcript engagement panel: its `panelId`/`params` request shape (not a continuation), why it needs no authentication, and the response renderer tree |
 | [open-questions.md](open-questions.md) | What's still unconfirmed or out of scope |

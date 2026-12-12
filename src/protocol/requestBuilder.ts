@@ -1,5 +1,6 @@
 import { buildClientContext, type ClientContextOptions } from "./clientContext.js";
 import { buildColdStartContinuation, buildMinimalContinuation } from "./continuation.js";
+import { buildTranscriptPanelParams, TRANSCRIPT_PANEL_ID } from "./transcriptPanel.js";
 
 function newClientMessageId(): string {
   return `youchat-${Date.now()}`;
@@ -74,5 +75,18 @@ export function buildFollowUpRequest(options: {
       continuation,
       formData: { inputComposerFormData: composer },
     },
+  };
+}
+
+/** A transcript panel request: `{context, panelId, params}` — unlike
+ * Ask AI, there's no continuation envelope and no session state. */
+export function buildTranscriptRequest(options: {
+  videoId: string;
+  clientContext?: ClientContextOptions;
+}): Record<string, unknown> {
+  return {
+    context: baseContext(options.videoId, options.clientContext),
+    panelId: TRANSCRIPT_PANEL_ID,
+    params: buildTranscriptPanelParams(options.videoId),
   };
 }
