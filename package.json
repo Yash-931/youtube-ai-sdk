@@ -1,6 +1,6 @@
 {
   "name": "youtube-ai-sdk",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Unofficial developer SDK for YouTube's Ask AI (YouChat) video-interaction features.",
   "license": "MIT",
   "author": "Yash Aggarwal",

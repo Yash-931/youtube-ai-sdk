@@ -7,6 +7,8 @@ check this file first if something that used to work stops working.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-12
+
 ### Added
 
 - Core API: `YouTubeAI`, `session()`, `summarize()`, `ask()`,
@@ -17,10 +19,19 @@ check this file first if something that used to work stops working.
   for transient failures (`timeoutMs`, `maxRetries`, `{ signal }`).
 - Typed errors (`AuthenticationError`, `SessionExpiredError`,
   `AskAIUnavailableError`, `InvalidVideoIdentifierError`,
-  `NoActiveTurnError`, `HttpError`, `TimeoutError`), with the raw response
-  attached as `.cause` where available.
+  `NoActiveTurnError`, `HttpError`, `TimeoutError`,
+  `TranscriptUnavailableError`), with the raw response attached as
+  `.cause` where available.
 - Conversation history (`getHistory()`) and session
   serialization/resume (`serialize()` / `resumeSession()`).
 - `AskResult.plainText` (markdown stripped) and ready-to-use citation
   URLs.
 - Locale options (`hl`/`gl`), client-wide or per-session.
+- `getTranscript()` — fetches a video's transcript via the same
+  `get_panel` endpoint as Ask AI, but needs no `cookieHeader` at all; the
+  only method on `YouTubeAI` that works unauthenticated.
+- `saveTranscript()` and the standalone `formatTranscript()` helper, to
+  write a transcript to disk as plain timestamped text or JSON.
+- A companion CLI package, `youtube-ai-sdk-cli` (`yt-ai
+  summarize`/`ask`/`history`/`transcript`, the last needing no cookie),
+  living alongside this package in the same repo's `cli/` directory.
