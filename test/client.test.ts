@@ -6,6 +6,9 @@ vi.mock("../src/transport/http.js", () => ({
   postGzipJson: vi.fn(),
 }));
 
+vi.mock("node:fs/promises", () => ({ writeFile: vi.fn() }));
+
+import { writeFile } from "node:fs/promises";
 import { buildAuthorizationHeader } from "../src/auth/sapisidhash.js";
 import { YouTubeAI } from "../src/client.js";
 import { AuthenticationError, SessionExpiredError } from "../src/errors.js";
@@ -14,6 +17,37 @@ import { getText, postGzipJson } from "../src/transport/http.js";
 
 const COOKIE_HEADER = "SAPISID=sapisid-value; __Secure-1PAPISID=p1-value; __Secure-3PAPISID=p3-value";
 const VIDEO_ID = "wTg5tqkScxU";
+
+function transcriptPanelResponse(text: string, startTimeSeconds: number) {
+  return {
+    content: {
+      engagementPanelSectionListRenderer: {
+        content: {
+          sectionListRenderer: {
+            contents: [
+              {
+                itemSectionRenderer: {
+                  contents: [
+                    {
+                      macroMarkersPanelItemViewModel: {
+                        item: {
+                          timelineItemViewModel: {
+                            contentItems: [{ transcriptSegmentViewModel: { simpleText: text } }],
+                          },
+                        },
+                        onTap: { innertubeCommand: { watchEndpoint: { startTimeSeconds } } },
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      },
+    },
+  };
+}
 
 describe("YouTubeAI", () => {
   afterEach(() => {
@@ -99,34 +133,7 @@ describe("YouTubeAI", () => {
   });
 
   it("getTranscript() works with no cookieHeader and never bootstraps USER_SESSION_ID", async () => {
-    vi.mocked(postGzipJson).mockResolvedValue({
-      content: {
-        engagementPanelSectionListRenderer: {
-          content: {
-            sectionListRenderer: {
-              contents: [
-                {
-                  itemSectionRenderer: {
-                    contents: [
-                      {
-                        macroMarkersPanelItemViewModel: {
-                          item: {
-                            timelineItemViewModel: {
-                              contentItems: [{ transcriptSegmentViewModel: { simpleText: "Hello world." } }],
-                            },
-                          },
-                          onTap: { innertubeCommand: { watchEndpoint: { startTimeSeconds: 1.5 } } },
-                        },
-                      },
-                    ],
-                  },
-                },
-              ],
-            },
-          },
-        },
-      },
-    });
+    vi.mocked(postGzipJson).mockResolvedValue(transcriptPanelResponse("Hello world.", 1.5));
 
     const client = new YouTubeAI();
     const result = await client.getTranscript(VIDEO_ID);
@@ -140,5 +147,26 @@ describe("YouTubeAI", () => {
     expect((headers as Record<string, string>).authorization).toBeUndefined();
     expect(body).toMatchObject({ panelId: "PAmodern_transcript_view" });
     expect((body as Record<string, unknown>).params).toBeTypeOf("string");
+  });
+
+  it("saveTranscript() writes the formatted transcript to a file and returns the segments", async () => {
+    vi.mocked(postGzipJson).mockResolvedValue(transcriptPanelResponse("Hello world.", 65));
+
+    const client = new YouTubeAI();
+    const result = await client.saveTranscript(VIDEO_ID, "/tmp/out.txt");
+
+    expect(result).toEqual([{ text: "Hello world.", startTimeSeconds: 65 }]);
+    expect(writeFile).toHaveBeenCalledWith("/tmp/out.txt", "[1:05] Hello world.\n");
+  });
+
+  it("saveTranscript() writes JSON when format is 'json'", async () => {
+    vi.mocked(postGzipJson).mockResolvedValue(transcriptPanelResponse("Hello world.", 65));
+
+    const client = new YouTubeAI();
+    await client.saveTranscript(VIDEO_ID, "/tmp/out.json", { format: "json" });
+
+    const [path, content] = vi.mocked(writeFile).mock.calls[0]!;
+    expect(path).toBe("/tmp/out.json");
+    expect(JSON.parse((content as string).trim())).toEqual([{ text: "Hello world.", startTimeSeconds: 65 }]);
   });
 });

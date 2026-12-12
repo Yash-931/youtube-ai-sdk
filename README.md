@@ -161,6 +161,21 @@ Always returns the video's default caption track — no
 language/translation selection yet. Throws `TranscriptUnavailableError`
 if the video has no transcript.
 
+To save it straight to a file instead, use `saveTranscript()` — it
+fetches the transcript, writes it, and still returns the segments:
+
+```ts
+await client.saveTranscript("VIDEO_ID", "transcript.txt");             // plain timestamped lines
+await client.saveTranscript("VIDEO_ID", "transcript.json", { format: "json" });
+
+// Or from an existing session:
+await session.saveTranscript("transcript.txt");
+```
+
+`formatTranscript(segments, format)` is also exported directly, if you
+already have segments (e.g. from `getTranscript()`) and just want the
+formatted string without writing a file yourself.
+
 ### Result shape
 
 ```ts
@@ -191,8 +206,9 @@ interface AskResult {
 
 A separate package, [`youtube-ai-sdk-cli`](cli/README.md), wraps this SDK
 for terminal use (`yt-ai summarize <url>`, `yt-ai ask <url> "question"`,
-`yt-ai transcript <url>`, with conversations persisted between runs). It
-lives in [cli/](cli/) in this same repo. `transcript` needs no setup;
+`yt-ai transcript <url>`, with conversations persisted between runs, and
+`--output <path>`/`-o` to save a transcript to a file). It lives in
+[cli/](cli/) in this same repo. `transcript` needs no setup;
 `summarize`/`ask`/`history` still need a cookie supplied manually via an
 environment variable — see its README.
 

@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs/promises";
 import { buildAuthorizationHeader } from "./auth/sapisidhash.js";
 import { AuthenticationError, SessionExpiredError } from "./errors.js";
 import { DEFAULT_CLIENT_VERSION, DEFAULT_USER_AGENT } from "./protocol/clientContext.js";
@@ -7,6 +8,7 @@ import { parseTranscriptResponse, type TranscriptSegment } from "./protocol/tran
 import { resolveVideoId } from "./protocol/videoId.js";
 import { ChatSession, type SerializedSession } from "./session.js";
 import { GET_PANEL_URL, getText, postGzipJson } from "./transport/http.js";
+import { formatTranscript, type TranscriptFormat } from "./util/transcript.js";
 
 export interface LocaleOptions {
   /** UI/content language, e.g. "en-US". Defaults to "en-US". */
@@ -38,6 +40,11 @@ export interface SessionOptions {
 export interface TranscriptOptions {
   /** Cancels this call in flight. */
   signal?: AbortSignal;
+}
+
+export interface SaveTranscriptOptions extends TranscriptOptions {
+  /** "text" (timestamped lines, the default) or "json". */
+  format?: TranscriptFormat;
 }
 
 /** Holds a YouTube session's credentials and opens per-video chat
@@ -91,6 +98,19 @@ export class YouTubeAI {
       signal: options.signal,
     });
     return parseTranscriptResponse(responseJson);
+  }
+
+  /** Fetches a video's transcript and writes it to a file, as plain
+   * timestamped lines or JSON (see `format`). Returns the segments too,
+   * in case the caller wants both. No cookieHeader needed, like getTranscript(). */
+  async saveTranscript(
+    videoIdOrUrl: string,
+    filePath: string,
+    options: SaveTranscriptOptions = {},
+  ): Promise<TranscriptSegment[]> {
+    const segments = await this.getTranscript(videoIdOrUrl, options);
+    await writeFile(filePath, formatTranscript(segments, options.format ?? "text") + "\n");
+    return segments;
   }
 
   private requireCookieHeader(): string {

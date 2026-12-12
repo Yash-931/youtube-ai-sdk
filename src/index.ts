@@ -1,6 +1,7 @@
 export {
   YouTubeAI,
   type LocaleOptions,
+  type SaveTranscriptOptions,
   type SessionOptions,
   type TranscriptOptions,
   type YouTubeAIOptions,
@@ -23,3 +24,4 @@ export type { AskResult, Citation, Source, Suggestion } from "./protocol/respons
 export type { TranscriptSegment } from "./protocol/transcriptParser.js";
 
 export { resolveVideoId } from "./protocol/videoId.js";
+export { formatTranscript, type TranscriptFormat } from "./util/transcript.js";
