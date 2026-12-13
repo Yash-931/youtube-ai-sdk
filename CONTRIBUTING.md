@@ -104,7 +104,15 @@ to "fix" a Node-version mismatch without checking this first.
 
 ## Releasing (maintainer only)
 
-Publishing is manual-trigger, not automatic on every merge to `main`:
+The SDK and the CLI are independently versioned and released — bumping
+one never implies bumping the other. Both share the same `NPM_TOKEN`
+repository secret (an npm automation token with publish rights); either
+publish workflow fails fast without it.
+
+### The SDK (`youtube-ai-sdk`)
+
+Tagged plain `vX.Y.Z`. Publishing is manual-trigger, not automatic on
+every merge to `main`:
 
 1. Bump the version in `package.json` (`npm version patch|minor|major`
    — don't hand-edit it, so the git tag stays in sync).
@@ -116,5 +124,18 @@ Publishing is manual-trigger, not automatic on every merge to `main`:
    re-runs the full verification, checks the release tag matches
    `package.json`'s version, and runs `npm publish --provenance`.
 
-Requires an `NPM_TOKEN` repository secret (an npm automation token with
-publish rights) — the workflow fails fast without it.
+### The CLI (`youtube-ai-sdk-cli`)
+
+Same shape, but tagged `cli-vX.Y.Z` (the `cli-` prefix is what tells
+`publish-cli.yml` apart from the SDK's own `publish.yml` — releasing one
+never triggers the other):
+
+1. Bump the version in `cli/package.json` (hand-edit is fine here, since
+   `npm version` would tag `vX.Y.Z` without the `cli-` prefix) and, if
+   the CLI now needs a newer SDK, its `"youtube-ai-sdk"` dependency range.
+2. Commit, then tag and push as `cli-vX.Y.Z` (e.g. `git tag cli-v1.0.1`).
+3. Draft a GitHub Release for that tag, with notes from
+   `cli/CHANGELOG.md`'s `[Unreleased]` section moved under the new
+   version heading.
+4. Publishing the release triggers `.github/workflows/publish-cli.yml`,
+   scoped to `cli/` — same verification-then-publish shape as the SDK's.

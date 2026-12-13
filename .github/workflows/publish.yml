@@ -1,4 +1,4 @@
-name: Publish to npm
+name: Publish SDK to npm
 
 on:
   release:
@@ -10,6 +10,9 @@ permissions:
 
 jobs:
   publish:
+    # cli/ has its own release flow (publish-cli.yml), tagged `cli-v*` —
+    # skip here so a CLI release doesn't also re-trigger an SDK publish.
+    if: ${{ !startsWith(github.event.release.tag_name, 'cli-v') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -1,6 +1,6 @@
 {
   "name": "youtube-ai-sdk-cli",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Command-line interface for youtube-ai-sdk — summarize and ask questions about YouTube videos from the terminal.",
   "license": "MIT",
   "author": "Yash Aggarwal",
@@ -28,10 +28,11 @@
     "dev": "tsup --watch",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
-    "youtube-ai-sdk": "file:.."
+    "youtube-ai-sdk": "^1.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

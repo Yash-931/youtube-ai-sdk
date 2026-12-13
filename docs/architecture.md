@@ -258,13 +258,14 @@ rather than hand back a "successful" generic string:
   `~/.youtube-ai-sdk/sessions/<videoId>.json` and resuming from it,
   rather than anything server-side.
   **Not a real npm workspace** — `cli/package.json` depends on the SDK
-  via a local `"youtube-ai-sdk": "file:.."` link, which npm symlinks
-  during `npm install`. A true workspace would need the SDK itself moved
-  under a `packages/*` folder too (npm doesn't let the repo root be both
-  the workspace root and a workspace member), which felt like more
-  disruption than this warranted. Before actually publishing the CLI
-  package, that `file:` dependency needs to become a real registry
-  version range (e.g. `"^1.0.0"`).
+  as a normal published version range (`"youtube-ai-sdk": "^1.0.0"`),
+  resolved from the registry like any other consumer's install would be.
+  A true npm workspace would need the SDK itself moved under a
+  `packages/*` folder too (npm doesn't let the repo root be both the
+  workspace root and a workspace member), which felt like more
+  disruption than sharing a repo warranted — so the two packages are
+  just independently versioned and published, and happen to live
+  side by side in source control.
 
 ## Known limitations (carried over from the reverse-engineering notes)
 
@@ -324,7 +325,7 @@ youtube-ai-sdk/
     │   ├── cli.ts             # command dispatch, arg parsing, error formatting
     │   └── sessionStore.ts    # persists serialize()d sessions to ~/.youtube-ai-sdk/
     ├── test/
-    ├── package.json           # depends on the SDK via "file:.." (see above)
+    ├── package.json           # depends on the SDK via "^1.0.0" (see above)
     ├── README.md
     └── LICENSE
 ```

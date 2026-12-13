@@ -54,12 +54,10 @@ Pass `--new` to start over.
 
 ## Development
 
-This package lives alongside the SDK in the same repo and depends on it via
-a local `file:` reference during development (`"youtube-ai-sdk": "file:.."`
-in `package.json`) — there's no real npm workspace set up between them, so
-running `npm install` here links directly to the parent folder. Before an
-actual release of this package, that dependency needs to be swapped for a
-real published version range (e.g. `"^1.0.0"`).
+This package lives alongside the SDK in the same repo (for development
+convenience only — there's no npm workspace between them) but depends on
+it as a normal published dependency (`"youtube-ai-sdk": "^1.0.0"` in
+`package.json`), resolved from the registry like any other consumer.
 
 ```sh
 npm install
